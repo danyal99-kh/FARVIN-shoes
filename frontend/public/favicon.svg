@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D6A45F"/>
+      <stop offset="100%" stop-color="#8D3548"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" rx="22" fill="#171A20"/>
+  <text x="50" y="62" font-family="Vazirmatn, Tahoma, sans-serif" font-size="46" font-weight="800" fill="url(#g)" text-anchor="middle" letter-spacing="2">ف</text>
+  <text x="50" y="92" font-family="Tahoma, sans-serif" font-size="10" fill="#F5F3EF" text-anchor="middle" letter-spacing="3">FARVIN</text>
+</svg>
