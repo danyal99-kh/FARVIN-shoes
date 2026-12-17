@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 from pathlib import Path
 import environ
 import dj_database_url
+from datetime import timedelta
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -98,7 +99,10 @@ ASGI_APPLICATION = "farvin.asgi.application"
 # Database
 DATABASES = {
     "default": dj_database_url.parse(
-        env("DATABASE_URL", default="postgres://farvin:farvin_dev_password@db:5432/farvin"),
+        env(
+            "DATABASE_URL",
+            default="postgres://farvin:farvin_dev_password@db:5432/farvin",
+        ),
         conn_max_age=600,
     )
 }
@@ -147,7 +151,7 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticatedOrReadOnly",
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
@@ -163,7 +167,9 @@ CORS_ALLOW_ALL_ORIGINS = DEBUG
 CORS_ALLOW_CREDENTIALS = True
 
 # CSRF Trusted Origins (for development)
-CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=["http://localhost:3000", "http://localhost:8000"])
+CSRF_TRUSTED_ORIGINS = env.list(
+    "CSRF_TRUSTED_ORIGINS", default=["http://localhost:3000", "http://localhost:8000"]
+)
 
 # Spectacular (API Docs)
 SPECTACULAR_SETTINGS = {
@@ -182,7 +188,12 @@ CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
-            "hosts": [(env("REDIS_HOST", default="redis"), env.int("REDIS_PORT", default=6379))],
+            "hosts": [
+                (
+                    env("REDIS_HOST", default="redis"),
+                    env.int("REDIS_PORT", default=6379),
+                )
+            ],
         },
     },
 }
@@ -217,3 +228,5 @@ if not DEBUG:
     SECURE_BROWSER_XSS_FILTER = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
+
+SIMPLE_JWT = {"ACCESS_TOKEN_LIFETIME": timedelta(hours=8)}

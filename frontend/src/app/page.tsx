@@ -67,7 +67,7 @@ import {
   type Banner,
   type ProductListItem,
 } from "@/lib/api/catalog";
-import { login, register, logout, fetchMe, getAccessToken } from "@/lib/api/auth";
+import { login as loginUser, register as registerUser, logout, fetchMe, getAccessToken } from "@/lib/api/auth";
 import { createGuestOrder, type Order } from "@/lib/api/orders";
 import { validateDiscountCode } from "@/lib/api/discounts";
 
@@ -169,11 +169,14 @@ function Header({
       </div>
       <header className="header">
         <div className="nav-wrap">
+          <button className="logo" onClick={() => go("home")} aria-label="لوگو FARVIN SHOES">
+            <div className="logo-brand">
+              <Image src="/assets/logo.jpg" alt="FARVIN SHOES" width={40} height={40} className="logo-img" />
+              <span className="logo-text">FARVIN SHOES</span>
+            </div>
+          </button>
           <button className="mobile-button" aria-label="باز کردن فهرست" onClick={() => setMenu(true)}>
             <Icon name="menu" />
-          </button>
-          <button className="logo" onClick={() => go("home")} aria-label="لوگو FARVIN SHOES">
-            <Image src="/assets/logo.jpg" alt="لوگو FARVIN SHOES" width={200} height={200} />
           </button>
           <nav className="desktop-nav" aria-label="ناوبری اصلی">
             <button className={page === "home" ? "active" : ""} onClick={() => go("home")}>
@@ -1100,58 +1103,78 @@ function Compare({
 function Account({ go }: { go: (p: Page) => void }) {
   const [isLogin, setIsLogin] = useState(true);
   const [user, setUser] = useState<any>(null);
-  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({ fullName: "", mobile: "", password: "" });
   const [error, setError] = useState("");
-  const [formData, setFormData] = useState({
-    mobile: "",
-    password: "",
-    firstName: "",
-    lastName: "",
-  });
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (getAccessToken()) {
-      fetchMe()
-        .then(setUser)
-        .catch(() => {
-          Cookies.remove("access_token");
-          Cookies.remove("refresh_token");
-        });
+      fetchMe().then(setUser).catch(() => {});
     }
   }, []);
 
-  const handleInputChange = (key: string, value: string) => {
-    setFormData((prev) => ({ ...prev, [key]: value }));
+  const handleInputChange = (field: keyof typeof formData, value: string) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     setError("");
-    setLoading(true);
 
+    if (!formData.mobile.trim() || !formData.password) {
+      setError("شماره موبایل و رمز عبور را وارد کنید.");
+      return;
+    }
+    if (!isLogin && formData.password.length < 8) {
+      setError("رمز عبور باید حداقل ۸ کاراکتر باشد.");
+      return;
+    }
+
+    setLoading(true);
     try {
-      if (isLogin) {
-        await login({ mobile: formData.mobile, password: formData.password });
-      } else {
-        await register({
+      if (!isLogin) {
+        const [first_name, ...rest] = formData.fullName.trim().split(/\s+/);
+        await registerUser({
           mobile: formData.mobile,
           password: formData.password,
-          first_name: formData.firstName,
-          last_name: formData.lastName,
+          first_name,
+          last_name: rest.join(" "),
         });
       }
-      const me = await fetchMe();
-      setUser(me);
-      go("home");
+
+      const res: any = await loginUser({
+        mobile: formData.mobile,
+        password: formData.password,
+      });
+
+      if (res.user.is_staff) {
+        localStorage.setItem("admin_access_token", res.access);
+        localStorage.setItem("admin_refresh_token", res.refresh);
+        localStorage.setItem("admin_user", JSON.stringify(res.user));
+        window.location.href = "/admin/dashboard";
+        return;
+      }
+
+      setUser(res.user);
     } catch (err: any) {
+      const data = err?.response?.data?.error;
+      const message = data ? Object.values(data).flat()[0] : null;
       setError(
-        err?.response?.data?.error?.non_field_errors?.[0] ||
-        err?.response?.data?.error?.mobile?.[0] ||
-        "عملیات با خطا مواجه شد. لطفاً دوباره تلاش کنید."
+        message
+          ? String(message)
+          : "ارتباط با سرور برقرار نشد یا اطلاعات نادرست است."
       );
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    localStorage.removeItem("admin_access_token");
+    localStorage.removeItem("admin_refresh_token");
+    localStorage.removeItem("admin_user");
+    setUser(null);
+    go("home");
   };
 
   return (
@@ -1162,7 +1185,7 @@ function Account({ go }: { go: (p: Page) => void }) {
             <p>خوش آمدید، {user.first_name || user.mobile}</p>
             <h1>حساب کاربری فروین</h1>
             <span>شماره موبایل: {user.mobile}</span>
-            <button className="add-cart" onClick={() => logout().then(() => setUser(null)).then(() => go("home"))}>
+            <button className="add-cart" onClick={handleLogout}>
               خروج از حساب
             </button>
           </div>
@@ -1196,6 +1219,7 @@ function Account({ go }: { go: (p: Page) => void }) {
             )}
             <div className="auth-tabs">
               <button
+                type="button"
                 className={isLogin ? "active" : ""}
                 onClick={() => {
                   setIsLogin(true);
@@ -1205,6 +1229,7 @@ function Account({ go }: { go: (p: Page) => void }) {
                 ورود
               </button>
               <button
+                type="button"
                 className={!isLogin ? "active" : ""}
                 onClick={() => {
                   setIsLogin(false);
@@ -1219,12 +1244,8 @@ function Account({ go }: { go: (p: Page) => void }) {
                 نام و نام خانوادگی
                 <input
                   placeholder="نام کامل شما"
-                  value={formData.firstName + " " + formData.lastName}
-                  onChange={(e) => {
-                    const parts = e.target.value.split(" ");
-                    handleInputChange("firstName", parts[0] || "");
-                    handleInputChange("lastName", parts.slice(1).join(" ") || "");
-                  }}
+                  value={formData.fullName}
+                  onChange={(e) => handleInputChange("fullName", e.target.value)}
                 />
               </label>
             )}
@@ -1232,10 +1253,10 @@ function Account({ go }: { go: (p: Page) => void }) {
               شماره موبایل
               <input
                 dir="ltr"
+                type="tel"
                 placeholder="۰۹۱۲۰۰۰۰۰۰۰"
                 value={formData.mobile}
                 onChange={(e) => handleInputChange("mobile", e.target.value)}
-                required
               />
             </label>
             <label>
@@ -1245,17 +1266,15 @@ function Account({ go }: { go: (p: Page) => void }) {
                 placeholder="حداقل ۸ کاراکتر"
                 value={formData.password}
                 onChange={(e) => handleInputChange("password", e.target.value)}
-                required
+                onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
               />
             </label>
             {isLogin && (
-              <button className="forgot">رمز عبور را فراموش کرده‌اید؟</button>
+              <button type="button" className="forgot">
+                رمز عبور را فراموش کرده‌اید؟
+              </button>
             )}
-            <button
-              className="add-cart"
-              onClick={handleSubmit}
-              disabled={loading}
-            >
+            <button type="button" className="add-cart" onClick={handleSubmit} disabled={loading}>
               {loading
                 ? "در حال پردازش..."
                 : isLogin

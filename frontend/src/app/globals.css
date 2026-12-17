@@ -104,6 +104,45 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .logo.light img {
   width: 90px;
 }
+
+/* لوگو شیک هدر اصلی FARVIN SHOES */
+.logo-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(214, 164, 95, 0.35);
+  padding: 6px 14px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.logo-brand:hover {
+  background: rgba(214, 164, 95, 0.12);
+  border-color: rgba(214, 164, 95, 0.6);
+  transform: translateY(-1px);
+}
+
+.logo-img {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 2px solid var(--color-brand-white);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.logo-text {
+  font-family: "Vazirmatn", sans-serif;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.5px;
+  color: var(--color-text-primary);
+  direction: ltr;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
 .desktop-nav {
   display: flex;
   align-items: center;

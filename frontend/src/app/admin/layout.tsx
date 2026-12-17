@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import Image from "next/image";
 import {
   LayoutDashboard,
   ShoppingCart,
   Package,
   Tag,
+  Image as LucideImage,
   User,
   Settings,
   LogOut,
@@ -28,9 +29,9 @@ const NAV: NavItem[] = [
   { href: "/admin/orders", label: "سفارش‌ها", icon: ShoppingCart },
   { href: "/admin/products", label: "محصولات", icon: Package },
   { href: "/admin/categories", label: "دسته‌بندی‌ها", icon: Tag },
-  { href: "/admin/brands", label: "برندها", icon: User },
+  { href: "/admin/brands", label: "برندها", icon: LucideImage },
   { href: "/admin/discounts", label: "تخفیف‌ها", icon: Tag },
-  { href: "/admin/banners", label: "بنرها", icon: User },
+  { href: "/admin/banners", label: "بنرها", icon: LucideImage },
   { href: "/admin/users", label: "کاربران", icon: User },
   { href: "/admin/settings", label: "تنظیمات", icon: Settings },
 ];
@@ -40,23 +41,26 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const router = useRouter();
+    const router = useRouter();
+  const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [user, setUser] = useState<any>(null);
 
   useEffect(() => {
+    if (pathname === "/admin/login") return;
     if (!isAdminAuthenticated()) {
       router.replace("/admin/login");
       return;
     }
     setUser(getAdminUser());
-  }, [router]);
-
+  }, [router, pathname]);
   const handleLogout = () => {
     adminLogout();
     router.replace("/admin/login");
   };
+
+  if (pathname === "/admin/login") return <>{children}</>;
 
   return (
     <div className="min-h-screen bg-[#171A20] text-[#F5F3EF]">

@@ -14,22 +14,26 @@ export const api = axios.create({
 
 // Attach JWT access token to every request
 api.interceptors.request.use((config) => {
-  const token = Cookies.get("access_token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  const url = config.url || "";
+  const isAuth = url.startsWith("/auth/login") || url.startsWith("/auth/register");
+  if (typeof window !== "undefined" && !isAuth) {
+    const key = url.startsWith("/admin/") ? "admin_access_token" : "access_token";
+    const token = localStorage.getItem(key);
+    if (token) config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
 
-// Refresh logic placeholder: on 401, clear cookies
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
-      Cookies.remove("access_token");
-      Cookies.remove("refresh_token");
-      if (typeof window !== "undefined" && window.location.pathname !== "/account") {
-        window.location.href = "/account";
+    const url = err.config?.url || "";
+    if (err.response?.status === 401 && !url.startsWith("/auth/login")) {
+      if (url.startsWith("/admin/")) {
+        localStorage.removeItem("admin_access_token");
+        window.location.href = "/admin/login";
+      } else {
+        localStorage.removeItem("access_token");
       }
     }
     return Promise.reject(err);

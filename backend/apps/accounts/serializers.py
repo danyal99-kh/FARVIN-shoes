@@ -19,8 +19,14 @@ class UserSerializer(serializers.ModelSerializer):
             "province",
             "postal_code",
             "date_joined",
+            "is_staff",
+            "is_superuser",
         ]
-        read_only_fields = ["id", "mobile", "date_joined"]
+        read_only_fields = ["id", "mobile", "date_joined", "is_staff", "is_superuser"]
+
+
+def normalize_mobile(value):
+    return value.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")).replace(" ", "")
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -41,9 +47,21 @@ class RegisterSerializer(serializers.ModelSerializer):
         return user
 
 
+def normalize_mobile(value):
+    return value.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")).replace(" ", "")
+
+
 class LoginSerializer(serializers.Serializer):
     mobile = serializers.CharField()
     password = serializers.CharField(write_only=True)
+
+
+def validate_mobile(self, value):
+    return normalize_mobile(value)
+
+
+def normalize_mobile(value):
+    return value.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")).replace(" ", "")
 
 
 class TokenResponseSerializer(serializers.Serializer):
