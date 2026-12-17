@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useMemo } from "react";
+import Cookies from "js-cookie";
 import Image from "next/image";
 import {
   ArrowRight,
@@ -1097,14 +1098,61 @@ function Compare({
 
 /* ==================== ACCOUNT ==================== */
 function Account({ go }: { go: (p: Page) => void }) {
-  const [login, setLogin] = useState(true);
+  const [isLogin, setIsLogin] = useState(true);
   const [user, setUser] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [formData, setFormData] = useState({
+    mobile: "",
+    password: "",
+    firstName: "",
+    lastName: "",
+  });
 
   useEffect(() => {
     if (getAccessToken()) {
-      fetchMe().then(setUser).catch(() => {});
+      fetchMe()
+        .then(setUser)
+        .catch(() => {
+          Cookies.remove("access_token");
+          Cookies.remove("refresh_token");
+        });
     }
   }, []);
+
+  const handleInputChange = (key: string, value: string) => {
+    setFormData((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+      if (isLogin) {
+        await login({ mobile: formData.mobile, password: formData.password });
+      } else {
+        await register({
+          mobile: formData.mobile,
+          password: formData.password,
+          first_name: formData.firstName,
+          last_name: formData.lastName,
+        });
+      }
+      const me = await fetchMe();
+      setUser(me);
+      go("home");
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.error?.non_field_errors?.[0] ||
+        err?.response?.data?.error?.mobile?.[0] ||
+        "عملیات با خطا مواجه شد. لطفاً دوباره تلاش کنید."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <main className="account-page">
@@ -1114,7 +1162,9 @@ function Account({ go }: { go: (p: Page) => void }) {
             <p>خوش آمدید، {user.first_name || user.mobile}</p>
             <h1>حساب کاربری فروین</h1>
             <span>شماره موبایل: {user.mobile}</span>
-            <button className="add-cart" onClick={() => logout().then(() => setUser(null)).then(() => go("home"))}>خروج از حساب</button>
+            <button className="add-cart" onClick={() => logout().then(() => setUser(null)).then(() => go("home"))}>
+              خروج از حساب
+            </button>
           </div>
         </div>
       ) : (
@@ -1123,36 +1173,94 @@ function Account({ go }: { go: (p: Page) => void }) {
             <div>
               <p>به خانواده فروین بپیوندید</p>
               <h1>استایل شما،<br />داستان شماست.</h1>
-              <span>از پیشنهادهای اختصاصی، پیگیری آسان سفارش‌ها و دسترسی زودتر به کالکشن‌ها بهره‌مند شوید.</span>
+              <span>
+                از پیشنهادهای اختصاصی، پیگیری آسان سفارش‌ها و دسترسی زودتر به کالکشن‌ها بهره‌مند شوید.
+              </span>
             </div>
           </div>
           <div className="account-form">
             <div className="logo">
               <Image src="/assets/logo.jpg" alt="لوگو FARVIN SHOES" width={180} height={180} />
             </div>
-            <h2>{login ? "خوش آمدید" : "ساخت حساب کاربری"}</h2>
-            <p>{login ? "برای ورود به حساب، اطلاعات خود را وارد کنید." : "با چند قدم ساده به خانواده فروین بپیوندید."}</p>
+            <h2>{isLogin ? "خوش آمدید" : "ساخت حساب کاربری"}</h2>
+            <p>
+              {isLogin
+                ? "برای ورود به حساب، اطلاعات خود را وارد کنید."
+                : "با چند قدم ساده به خانواده فروین بپیوندید."}
+            </p>
+            {error && (
+              <div className="mb-4 p-3 rounded-lg bg-[#8D3548]/10 border border-[#8D3548]/30 text-[#F5F3EF]/90 text-sm flex items-center gap-2">
+                <span>⚠</span>
+                <span>{error}</span>
+              </div>
+            )}
             <div className="auth-tabs">
-              <button className={login ? "active" : ""} onClick={() => setLogin(true)}>ورود</button>
-              <button className={!login ? "active" : ""} onClick={() => setLogin(false)}>ثبت‌نام</button>
+              <button
+                className={isLogin ? "active" : ""}
+                onClick={() => {
+                  setIsLogin(true);
+                  setError("");
+                }}
+              >
+                ورود
+              </button>
+              <button
+                className={!isLogin ? "active" : ""}
+                onClick={() => {
+                  setIsLogin(false);
+                  setError("");
+                }}
+              >
+                ثبت‌نام
+              </button>
             </div>
-            {!login && (
+            {!isLogin && (
               <label>
                 نام و نام خانوادگی
-                <input placeholder="نام کامل شما" />
+                <input
+                  placeholder="نام کامل شما"
+                  value={formData.firstName + " " + formData.lastName}
+                  onChange={(e) => {
+                    const parts = e.target.value.split(" ");
+                    handleInputChange("firstName", parts[0] || "");
+                    handleInputChange("lastName", parts.slice(1).join(" ") || "");
+                  }}
+                />
               </label>
             )}
             <label>
               شماره موبایل
-              <input dir="ltr" placeholder="0912 000 0000" />
+              <input
+                dir="ltr"
+                placeholder="۰۹۱۲۰۰۰۰۰۰۰"
+                value={formData.mobile}
+                onChange={(e) => handleInputChange("mobile", e.target.value)}
+                required
+              />
             </label>
             <label>
               رمز عبور
-              <input type="password" placeholder="حداقل ۸ کاراکتر" />
+              <input
+                type="password"
+                placeholder="حداقل ۸ کاراکتر"
+                value={formData.password}
+                onChange={(e) => handleInputChange("password", e.target.value)}
+                required
+              />
             </label>
-            {login && <button className="forgot">رمز عبور را فراموش کرده‌اید؟</button>}
-            <button className="add-cart" onClick={() => {}}>
-              {login ? "ورود به حساب کاربری" : "ایجاد حساب کاربری"}
+            {isLogin && (
+              <button className="forgot">رمز عبور را فراموش کرده‌اید؟</button>
+            )}
+            <button
+              className="add-cart"
+              onClick={handleSubmit}
+              disabled={loading}
+            >
+              {loading
+                ? "در حال پردازش..."
+                : isLogin
+                ? "ورود به حساب کاربری"
+                : "ایجاد حساب کاربری"}
             </button>
           </div>
         </>
