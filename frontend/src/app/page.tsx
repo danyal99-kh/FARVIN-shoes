@@ -172,8 +172,7 @@ function Header({
             <Icon name="menu" />
           </button>
           <button className="logo" onClick={() => go("home")} aria-label="لوگو FARVIN SHOES">
-            <span>فـــروین</span>
-            <small>F A R V I N</small>
+            <Image src="/assets/logo.jpg" alt="لوگو FARVIN SHOES" width={200} height={200} />
           </button>
           <nav className="desktop-nav" aria-label="ناوبری اصلی">
             <button className={page === "home" ? "active" : ""} onClick={() => go("home")}>
@@ -235,8 +234,7 @@ function Header({
           <Icon name="close" />
         </button>
         <div className="logo">
-          <span>فـــروین</span>
-          <small>F A R V I N</small>
+          <Image src="/assets/logo.jpg" alt="لوگو FARVIN SHOES" width={150} height={150} />
         </div>
         {[
           "خانه",
@@ -1130,8 +1128,7 @@ function Account({ go }: { go: (p: Page) => void }) {
           </div>
           <div className="account-form">
             <div className="logo">
-              <span>فـــروین</span>
-              <small>F A R V I N</small>
+              <Image src="/assets/logo.jpg" alt="لوگو FARVIN SHOES" width={180} height={180} />
             </div>
             <h2>{login ? "خوش آمدید" : "ساخت حساب کاربری"}</h2>
             <p>{login ? "برای ورود به حساب، اطلاعات خود را وارد کنید." : "با چند قدم ساده به خانواده فروین بپیوندید."}</p>
@@ -1189,8 +1186,7 @@ function Footer({ go }: { go: (p: Page) => void }) {
       <div className="footer-main">
         <div className="footer-brand">
           <div className="logo light">
-            <span>فـــروین</span>
-            <small>F A R V I N</small>
+            <Image src="/assets/logo.jpg" alt="لوگو FARVIN SHOES" width={200} height={200} />
           </div>
           <p>فروین، مقصدی برای انتخاب آگاهانه و تجربه‌ای متفاوت از خرید کفش‌های اورجینال.</p>
           <div className="socials">

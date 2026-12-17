@@ -91,23 +91,18 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
   border: 0;
   background: none;
   display: flex;
-  flex-direction: column;
   align-items: center;
   min-width: 70px;
   line-height: 1;
   cursor: pointer;
 }
-.logo span {
-  font-weight: 800;
-  font-size: 26px;
-  letter-spacing: -2px;
-  color: var(--color-text-primary);
+.logo img {
+  width: 70px;
+  height: auto;
+  display: block;
 }
-.logo small {
-  font: 500 8px/1 sans-serif;
-  margin-top: 8px;
-  letter-spacing: 4px;
-  color: var(--color-brand-warm-white);
+.logo.light img {
+  width: 90px;
 }
 .desktop-nav {
   display: flex;
@@ -1086,6 +1081,14 @@ footer { background: var(--color-brand-smoke); color: var(--color-text-primary);
 }
 .toast span { color: #a9c4a6; }
 .toast.show { bottom: 30px; }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in {
+  animation: fadeIn 0.25s ease-out;
+}
 
 @media (max-width: 1100px) {
   .section, .inner-page, .footer-main, .footer-bottom, .benefits { max-width: calc(100% - 64px); }
