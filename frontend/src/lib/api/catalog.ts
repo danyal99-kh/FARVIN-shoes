@@ -154,16 +154,20 @@ export async function fetchNewArrivals(): Promise<ProductListItem[]> {
  * دسته‌بندی‌ها
  */
 export async function fetchCategories(): Promise<Category[]> {
-  const { data } = await api.get<Category[]>("/catalog/categories/");
-  return data;
+  const { data } = await api.get<PaginatedResponse<Category>>(
+    "/catalog/categories/"
+  );
+  return data.results;
 }
 
 /**
  * برندها
  */
 export async function fetchBrands(): Promise<Brand[]> {
-  const { data } = await api.get<Brand[]>("/catalog/brands/");
-  return data;
+  const { data } = await api.get<PaginatedResponse<Brand>>(
+    "/catalog/brands/"
+  );
+  return data.results;
 }
 
 /**

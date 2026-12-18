@@ -17,6 +17,9 @@ mobile = os.environ.get("ADMIN_MOBILE")
 email = os.environ.get("ADMIN_EMAIL", "admin@farvin.test")
 password = os.environ.get("ADMIN_PASSWORD")
 
+# نرمال‌سازی شماره موبایل (اعداد فارسی -> انگلیسی و حذف فاصله‌ها)
+mobile = mobile.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")).replace(" ", "")
+
 if not mobile or not password:
     raise RuntimeError(
         "ADMIN_MOBILE and ADMIN_PASSWORD must be set."
