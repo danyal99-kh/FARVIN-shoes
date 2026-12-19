@@ -1,17 +1,37 @@
 from django.contrib import admin
 from django.utils.html import format_html
-from .models import Order, OrderItem
+from .models import Order, OrderItem, OrderStatusHistory, Shipment
+from .services import cancel_order, record_order_status
 
 
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
     extra = 0
     readonly_fields = ("product_name_snapshot", "color", "size", "quantity", "unit_price", "total_price")
+    can_delete = False
+
+
+class ShipmentInline(admin.StackedInline):
+    model = Shipment
+    extra = 0
+    max_num = 1
+    fields = ("carrier", "tracking_code", "shipped_at", "notes")
+
+
+class OrderStatusHistoryInline(admin.TabularInline):
+    model = OrderStatusHistory
+    extra = 0
+    can_delete = False
+    readonly_fields = ("from_status", "to_status", "note", "changed_by", "created_at")
+    ordering = ("created_at", "id")
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    """مدیریت سفارش‌ها — دسترسی کامل به تغییر وضعیت و لغو."""
+    """مدیریت سفارش‌ها — تغییر وضعیت با ثبت تاریخچه و اطلاعات ارسال."""
 
     list_display = (
         "order_number",
@@ -24,13 +44,12 @@ class OrderAdmin(admin.ModelAdmin):
     )
     list_filter = ("status", "payment_status", "created_at")
     search_fields = ("order_number", "guest_mobile", "user__mobile", "guest_name")
-    readonly_fields = ("order_number", "created_at", "updated_at")
+    readonly_fields = ("order_number", "created_at", "updated_at", "paid_at")
     date_hierarchy = "created_at"
-    inlines = [OrderItemInline]
+    inlines = [OrderItemInline, ShipmentInline, OrderStatusHistoryInline]
     actions = [
-        "mark_pending_review",
-        "mark_approved",
         "mark_preparing",
+        "mark_ready_to_ship",
         "mark_handed_to_post",
         "mark_shipped",
         "mark_delivered",
@@ -41,9 +60,21 @@ class OrderAdmin(admin.ModelAdmin):
         ("شماره و مشتری", {"fields": ("order_number", "user", "guest_name", "guest_mobile")}),
         ("آدرس ارسال", {"fields": ("guest_province", "guest_city", "guest_address", "guest_postal_code")}),
         ("مبالغ", {"fields": ("subtotal", "discount_amount", "shipping_cost", "total_amount")}),
-        ("وضعیت‌ها", {"fields": ("status", "payment_status", "cancellation_reason")}),
+        ("وضعیت‌ها", {"fields": ("status", "payment_status", "paid_at", "cancellation_reason", "admin_note")}),
         ("تاریخ‌ها", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
     )
+
+    def save_model(self, request, obj, form, change):
+        old_status = None
+        if change and obj.pk:
+            old_status = Order.objects.filter(pk=obj.pk).values_list("status", flat=True).first()
+        super().save_model(request, obj, form, change)
+        if old_status is None:
+            OrderStatusHistory.objects.get_or_create(
+                order=obj, to_status=obj.status, from_status="", defaults={"note": "ثبت سفارش"}
+            )
+        elif old_status != obj.status:
+            record_order_status(obj, old_status, obj.status, note="تغییر وضعیت از پنل جنگو", changed_by=request.user)
 
     def get_customer(self, obj):
         if obj.user:
@@ -58,6 +89,7 @@ class OrderAdmin(admin.ModelAdmin):
             "pending_review": "#17a2b8",
             "approved": "#28a745",
             "preparing": "#6f42c1",
+            "ready_to_ship": "#0d6efd",
             "handed_to_post": "#fd7e14",
             "shipped": "#20c997",
             "delivered": "#198754",
@@ -87,45 +119,45 @@ class OrderAdmin(admin.ModelAdmin):
 
     payment_status_badge.short_description = "وضعیت پرداخت"
 
-    # --- Custom Actions ---
-    @admin.action(description="تغییر وضعیت به: در انتظار بررسی")
-    def mark_pending_review(self, request, queryset):
-        updated = queryset.update(status="pending_review")
-        self.message_user(request, f"{updated} سفارش به حالت 'در انتظار بررسی' تغییر کرد.")
-
-    @admin.action(description="تغییر وضعیت به: تایید شده")
-    def mark_approved(self, request, queryset):
-        updated = queryset.update(status="approved")
-        self.message_user(request, f"{updated} سفارش تایید شد.")
+    def _set_status(self, request, queryset, status, label):
+        updated = 0
+        for order in queryset.select_related():
+            if order.payment_status != "successful" or order.status == "cancelled":
+                continue
+            if status != order.status:
+                old = order.status
+                order.status = status
+                order.save(update_fields=["status", "updated_at"])
+                record_order_status(order, old, status, note=label, changed_by=request.user)
+                updated += 1
+        self.message_user(request, f"{updated} سفارش به وضعیت «{label}» تغییر کرد.")
 
     @admin.action(description="تغییر وضعیت به: در حال آماده‌سازی")
     def mark_preparing(self, request, queryset):
-        updated = queryset.update(status="preparing")
-        self.message_user(request, f"{updated} سفارش در حال آماده‌سازی قرار گرفت.")
+        self._set_status(request, queryset, "preparing", "در حال آماده‌سازی")
 
-    @admin.action(description="تغییر وضعیت به: تحویل به پست")
+    @admin.action(description="تغییر وضعیت به: آماده ارسال")
+    def mark_ready_to_ship(self, request, queryset):
+        self._set_status(request, queryset, "ready_to_ship", "آماده ارسال")
+
+    @admin.action(description="تغییر وضعیت به: تحویل به شرکت حمل‌ونقل")
     def mark_handed_to_post(self, request, queryset):
-        updated = queryset.update(status="handed_to_post")
-        self.message_user(request, f"{updated} سفارش تحویل به پست شد.")
+        self._set_status(request, queryset, "handed_to_post", "تحویل به شرکت حمل‌ونقل")
 
-    @admin.action(description="تغییر وضعیت به: ارسال شده")
+    @admin.action(description="تغییر وضعیت به: ارسال‌شده")
     def mark_shipped(self, request, queryset):
-        updated = queryset.update(status="shipped")
-        self.message_user(request, f"{updated} سفارش ارسال شد.")
+        self._set_status(request, queryset, "shipped", "ارسال‌شده")
 
-    @admin.action(description="تغییر وضعیت به: تحویل شده")
+    @admin.action(description="تغییر وضعیت به: تحویل‌شده")
     def mark_delivered(self, request, queryset):
-        updated = queryset.update(status="delivered")
-        self.message_user(request, f"{updated} سفارش تحویل شده است.")
+        self._set_status(request, queryset, "delivered", "تحویل‌شده")
 
     @admin.action(description="لغو سفارش‌های انتخاب‌شده")
     def cancel_selected_orders(self, request, queryset):
         updated = 0
         for order in queryset:
             if order.status != "cancelled":
-                order.status = "cancelled"
-                order.cancellation_reason = "لغو توسط مدیر از پنل مدیریت"
-                order.save()
+                cancel_order(order, reason="لغو توسط مدیر از پنل مدیریت", changed_by=request.user)
                 updated += 1
         self.message_user(request, f"{updated} سفارش لغو شد.")
 
@@ -136,5 +168,29 @@ class OrderItemAdmin(admin.ModelAdmin):
 
     list_display = ("order", "product_name_snapshot", "color", "size", "quantity", "unit_price", "total_price")
     list_filter = ("order__status", "color", "size")
-    search_fields = ("order__order_number", "product_name_snapshot", "sku")
+    search_fields = ("order__order_number", "product_name_snapshot")
     readonly_fields = ("order", "product_name_snapshot", "color", "size", "quantity", "unit_price", "total_price")
+
+
+@admin.register(Shipment)
+class ShipmentAdmin(admin.ModelAdmin):
+    list_display = ("order", "carrier", "tracking_code", "shipped_at", "updated_at")
+    search_fields = ("order__order_number", "tracking_code")
+    list_filter = ("carrier",)
+
+
+@admin.register(OrderStatusHistory)
+class OrderStatusHistoryAdmin(admin.ModelAdmin):
+    list_display = ("order", "from_status", "to_status", "note", "changed_by", "created_at")
+    search_fields = ("order__order_number", "note", "changed_by__mobile")
+    list_filter = ("to_status", "from_status")
+    readonly_fields = ("order", "from_status", "to_status", "note", "changed_by", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

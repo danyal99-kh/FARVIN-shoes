@@ -1,3 +1,5 @@
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 from django.db.models import ProtectedError
 from rest_framework import serializers, viewsets
@@ -11,6 +13,7 @@ from apps.banners.models import Banner
 from apps.catalog.models import Brand, Category, Product, ProductImage, ProductVariant
 from apps.discounts.models import DiscountCode
 from apps.orders.models import Order
+from apps.orders.services import cancel_order
 
 
 class BigPage(PageNumberPagination):
@@ -74,12 +77,25 @@ class UserSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, data):
-        me = self.context["request"].user
-        if not me.is_superuser and (
-            data.get("is_staff") or (self.instance and self.instance.is_superuser)
-        ):
-            raise serializers.ValidationError("فقط مدیر ارشد اجازه این تغییر را دارد.")
-        if not self.instance and not data.get("password"):
+        request = self.context.get("request")
+        me = request.user if request else None
+        if me is not None:
+            if not me.is_superuser and (
+                data.get("is_staff")
+                or (self.instance and self.instance.is_superuser)
+                or (self.instance and self.instance.is_staff and self.instance.pk != me.pk)
+                or (self.instance and "is_staff" in data and data.get("is_staff") != self.instance.is_staff)
+            ):
+                raise serializers.ValidationError("فقط مدیر ارشد اجازه این تغییر را دارد.")
+            if self.instance and self.instance.pk == me.pk and data.get("is_active") is False:
+                raise serializers.ValidationError("نمی‌توانید حساب خودتان را غیرفعال کنید.")
+        password = data.get("password")
+        if password:
+            try:
+                validate_password(password)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({"password": list(exc.messages)})
+        if not self.instance and not password:
             raise serializers.ValidationError({"password": "رمز عبور الزامی است."})
         return data
 
@@ -100,7 +116,7 @@ class UserViewSet(Base):
     def destroy(self, request, *args, **kwargs):
         target = self.get_object()
         if target == request.user or (
-            target.is_superuser and not request.user.is_superuser
+            (target.is_superuser or target.is_staff) and not request.user.is_superuser
         ):
             return Response({"error": "حذف این کاربر مجاز نیست."}, status=400)
         return super().destroy(request, *args, **kwargs)
@@ -123,7 +139,23 @@ OrderBase = make(
 
 
 class OrderViewSet(OrderBase):
-    http_method_names = ["get", "patch", "delete"]
+    http_method_names = ["get", "patch"]
+
+    def partial_update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        data = request.data
+        if "payment_status" in data and data.get("payment_status") != instance.payment_status:
+            return Response(
+                {"error": "تغییر دستی وضعیت پرداخت مجاز نیست."}, status=400
+            )
+        if data.get("status") == "cancelled" and instance.status != "cancelled":
+            cancel_order(
+                instance,
+                reason=str(data.get("cancellation_reason") or "").strip() or "لغو توسط مدیر",
+            )
+            instance.refresh_from_db()
+            return Response(self.get_serializer(instance).data)
+        return super().partial_update(request, *args, **kwargs)
 
 
 router = DefaultRouter()

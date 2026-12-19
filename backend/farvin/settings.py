@@ -10,10 +10,12 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
+import sys
+from datetime import timedelta
 from pathlib import Path
 import environ
 import dj_database_url
-from datetime import timedelta
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -24,14 +26,26 @@ env = environ.Env(
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = env("SECRET_KEY", default="unsafe-dev-secret-key")
-
-# SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env("DEBUG", default=False)
 
-ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = env("SECRET_KEY", default="")
+_INSECURE_KEYS = {"", "change-me-in-production", "unsafe-dev-secret-key", "dev-secret-key"}
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = "django-insecure-local-development-only-change-me"
+    else:
+        raise ImproperlyConfigured("SECRET_KEY must be set in production.")
+if not DEBUG and (SECRET_KEY in _INSECURE_KEYS or len(SECRET_KEY) < 32):
+    raise ImproperlyConfigured(
+        "SECRET_KEY must be a strong random value (at least 32 characters) in production."
+    )
 
+ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+# نام سرویس‌های داخلی داکر برای ارتباط سرویس‌به‌سرویس
+for _h in ("backend", "nginx"):
+    if _h not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_h)
 # Application definition
 
 DJANGO_APPS = [
@@ -101,9 +115,10 @@ DATABASES = {
     "default": dj_database_url.parse(
         env(
             "DATABASE_URL",
-            default="postgres://farvin:farvin_dev_password@db:5432/farvin",
+            default="postgres://farvin:changeme@db:5432/farvin",
         ),
         conn_max_age=600,
+        conn_health_checks=True,
     )
 }
 
@@ -156,20 +171,50 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
     ],
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "apps.core.exceptions.custom_exception_handler",
+    "DEFAULT_THROTTLE_RATES": {
+        "auth": "20/min",
+        "order": "20/min",
+        "payment": "30/min",
+        "discount": "30/min",
+        "favorite": "120/min",
+    },
 }
 
+# تست‌ها: محدودیت نرخ را بالا می‌بریم تا مجموعه تست‌ها به هم برخورد نکنند.
+TESTING = "test" in sys.argv or "pytest" in sys.argv
+if TESTING:
+    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
+        "auth": "100000/min",
+        "order": "100000/min",
+        "payment": "100000/min",
+        "discount": "100000/min",
+        "favorite": "100000/min",
+    }
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    }
+
 # CORS
-CORS_ALLOW_ALL_ORIGINS = DEBUG
+if DEBUG:
+    CORS_ALLOW_ALL_ORIGINS = True
+else:
+    CORS_ALLOW_ALL_ORIGINS = False
+    CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
 CORS_ALLOW_CREDENTIALS = True
 
-# CSRF Trusted Origins (for development)
-CSRF_TRUSTED_ORIGINS = env.list(
-    "CSRF_TRUSTED_ORIGINS", default=["http://localhost:3000", "http://localhost:8000"]
-)
+# CSRF Trusted Origins
+_default_csrf = [
+    "http://localhost:3000",
+    "http://localhost:8000",
+    "http://localhost:8080",
+]
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=_default_csrf)
 
 # Spectacular (API Docs)
 SPECTACULAR_SETTINGS = {
@@ -222,11 +267,48 @@ SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 
 if not DEBUG:
-    SESSION_COOKIE_SECURE = True
-    CSRF_COOKIE_SECURE = True
-    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=True)
+    CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=True)
+    SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
     SECURE_BROWSER_XSS_FILTER = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=31536000)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SECURE_REFERRER_POLICY = "same-origin"
+else:
+    SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=False)
+    CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=False)
+    SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=False)
 
-SIMPLE_JWT = {"ACCESS_TOKEN_LIFETIME": timedelta(hours=8)}
+# Payment gateway configuration (real gateway only; no fake success)
+PAYMENT_PROVIDER = env("PAYMENT_PROVIDER", default="")
+PAYMENT_MERCHANT_ID = env("PAYMENT_MERCHANT_ID", default=env("MERCHANT_ID", default=""))
+_default_payment_callback = (
+    "http://localhost:8000/api/payments/callback/" if DEBUG else ""
+)
+_default_payment_return = (
+    "http://localhost:3000/payment/result" if DEBUG else ""
+)
+PAYMENT_CALLBACK_URL = env(
+    "PAYMENT_CALLBACK_URL",
+    default=env("CALLBACK_URL", default=_default_payment_callback),
+)
+PAYMENT_RETURN_URL = env(
+    "PAYMENT_RETURN_URL",
+    default=env("RETURN_URL", default=_default_payment_return),
+)
+ZARINPAL_REQUEST_URL = env("ZARINPAL_REQUEST_URL", default="https://payment.zarinpal.com/pg/v4/payment/request.json")
+ZARINPAL_VERIFY_URL = env("ZARINPAL_VERIFY_URL", default="https://payment.zarinpal.com/pg/v4/payment/verify.json")
+ZARINPAL_START_PAY_URL = env("ZARINPAL_START_PAY_URL", default="https://payment.zarinpal.com/pg/StartPay/")
+ORDER_RESERVATION_MINUTES = env.int("ORDER_RESERVATION_MINUTES", default=30)
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(hours=2),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=14),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": False,
+    "UPDATE_LAST_LOGIN": False,
+}

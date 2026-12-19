@@ -22,7 +22,7 @@ class OrderNotificationConsumer(AsyncWebsocketConsumer):
 
         self.group_name = "admin_orders"
 
-        # انضم به گروه مدیران
+        # عضویت در گروه مدیران
         await self.channel_layer.group_add(self.group_name, self.channel_name)
         await self.accept()
 
@@ -52,7 +52,7 @@ class OrderNotificationConsumer(AsyncWebsocketConsumer):
             message_type = data.get("type")
 
             if message_type == "toggle_sound":
-                # پاسخ támogat صدا
+                # پاسخ به تغییر وضعیت صدا
                 await self.send(
                     text_data=json.dumps(
                         {
@@ -64,7 +64,7 @@ class OrderNotificationConsumer(AsyncWebsocketConsumer):
         except json.JSONDecodeError:
             pass
 
-    # Handler برای رویداد broadcast شده از طریق 그룹
+    # پردازش رویداد broadcast شده از طریق گروه
     async def order_created(self, event):
         """
        when a new order is created, send notification to connected admins.

@@ -24,12 +24,13 @@ export type ProductVariant = {
   id: number;
   color: string;
   size: string;
-  sku: string;
-  stock: number;
-  reserved_stock: number;
+  sku?: string;
+  stock?: number;
+  reserved_stock?: number;
   available_stock: number;
-  price_modifier: number;
+  price_modifier?: number;
   final_price: number;
+  original_price?: number;
   is_active: boolean;
   images: ProductImage[];
 };
@@ -59,21 +60,39 @@ export type ProductListItem = {
   base_price: number;
   category: number;
   category_name: string;
+  category_slug?: string;
   brand: number;
   brand_name: string;
+  brand_slug?: string;
   gender: string;
   status: string;
   is_featured: boolean;
   is_bestseller: boolean;
   is_new: boolean;
+  discount_percent?: number;
+  discount_starts_at?: string | null;
+  discount_ends_at?: string | null;
+  is_discounted?: boolean;
+  final_price?: number;
+  original_price?: number;
+  in_stock?: boolean;
+  is_purchasable?: boolean;
+  available_stock?: number;
+  favorite_count?: number;
+  sales_count?: number;
   variants: ProductVariant[];
   primary_image?: string | null;
   created_at: string;
 };
 
-export type ProductDetail = ProductListItem & {
+export type ProductDetail = Omit<ProductListItem, "category" | "brand"> & {
   description: string;
   attribute_values: ProductAttributeValue[];
+  category: number | Category;
+  brand: number | Brand;
+  category_name?: string;
+  brand_name?: string;
+  primary_image?: string | null;
 };
 
 export type PaginatedResponse<T> = {
@@ -95,6 +114,14 @@ export async function fetchProducts(params?: {
   is_new?: string;
   search?: string;
   page?: number;
+  page_size?: number;
+  ordering?: string;
+  price_min?: string | number;
+  price_max?: string | number;
+  size?: string;
+  color?: string;
+  in_stock?: string;
+  section?: string;
 }): Promise<PaginatedResponse<ProductListItem>> {
   const searchParams = new URLSearchParams();
   if (params?.category) searchParams.set("category", params.category);
@@ -105,6 +132,14 @@ export async function fetchProducts(params?: {
   if (params?.is_new) searchParams.set("is_new", params.is_new);
   if (params?.search) searchParams.set("search", params.search);
   if (params?.page) searchParams.set("page", String(params.page));
+  if (params?.page_size) searchParams.set("page_size", String(params.page_size));
+  if (params?.ordering) searchParams.set("ordering", params.ordering);
+  if (params?.price_min !== undefined && params?.price_min !== "") searchParams.set("price_min", String(params.price_min));
+  if (params?.price_max !== undefined && params?.price_max !== "") searchParams.set("price_max", String(params.price_max));
+  if (params?.size) searchParams.set("size", params.size);
+  if (params?.color) searchParams.set("color", params.color);
+  if (params?.in_stock) searchParams.set("in_stock", params.in_stock);
+  if (params?.section) searchParams.set("section", params.section);
 
   const { data } = await api.get<PaginatedResponse<ProductListItem>>(
     `/catalog/products/?${searchParams.toString()}`
@@ -171,6 +206,58 @@ export async function fetchBrands(): Promise<Brand[]> {
 }
 
 /**
+ * بخش‌های داینامیک صفحه اصلی (مدیریت‌شده از پنل ادمین)
+ */
+export type HomeSection = {
+  key: string;
+  title: string;
+  subtitle: string;
+  is_active: boolean;
+  is_manual: boolean;
+  display_limit: number;
+  sort_order: number;
+  show_view_all: boolean;
+  total_count: number;
+  products: ProductListItem[];
+};
+
+export async function fetchHomeSections(): Promise<HomeSection[]> {
+  const { data } = await api.get<{ success: boolean; sections: HomeSection[] }>(
+    "/catalog/home/"
+  );
+  return data.sections || [];
+}
+
+export async function fetchHomeSection(
+  sectionKey: string,
+  limit?: number
+): Promise<HomeSection> {
+  const query = limit ? `?limit=${encodeURIComponent(String(limit))}` : "";
+  const { data } = await api.get<{ success: boolean; section: HomeSection }>(
+    `/catalog/home/${encodeURIComponent(sectionKey)}/${query}`
+  );
+  return data.section;
+}
+
+/**
+ * ثبت/حذف واقعی علاقه‌مندی برای محاسبه بخش محبوب‌ترین‌ها
+ */
+export async function toggleProductFavorite(
+  productSlug: string,
+  visitorKey: string,
+  action: "add" | "remove" | "toggle" = "toggle"
+): Promise<{ success: boolean; favorited: boolean; favorite_count: number }> {
+  const { data } = await api.post(
+    `/catalog/products/${encodeURIComponent(productSlug)}/favorite/`,
+    {
+      visitor_key: visitorKey,
+      action,
+    }
+  );
+  return data;
+}
+
+/**
  * بنرهای فعال صفحه اصلی
  */
 export type Banner = {
@@ -183,6 +270,6 @@ export type Banner = {
 };
 
 export async function fetchActiveBanners(): Promise<Banner[]> {
-  const { data } = await api.get<{ banners: Banner[] }>("/catalog/banners/active/");
+  const { data } = await api.get<{ banners: Banner[] }>("/banners/active/");
   return data.banners;
 }

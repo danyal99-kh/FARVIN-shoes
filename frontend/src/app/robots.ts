@@ -1,12 +1,24 @@
 import { MetadataRoute } from "next";
 
+const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://farvin.shop";
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
       allow: ["/"],
-      disallow: ["/cart", "/checkout", "/account", "/api/", "/admin/"],
+      disallow: [
+        "/cart",
+        "/checkout",
+        "/account",
+        "/wishlist",
+        "/compare",
+        "/payment/",
+        "/api/",
+        "/admin/",
+        "/django-admin/",
+      ],
     },
-    sitemap: "https://farvin.shop/sitemap.xml",
+    sitemap: `${baseUrl.replace(/\/+$/, "")}/sitemap.xml`,
   };
 }

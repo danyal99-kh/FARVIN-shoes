@@ -8,7 +8,7 @@ from apps.catalog.sitemaps import ProductSitemap, CategorySitemap
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    path("django-admin/", admin.site.urls),
     # API
     path("api/", include("apps.core.urls")),
     path("api/auth/", include("apps.accounts.urls")),
@@ -34,6 +34,7 @@ urlpatterns = [
             "User-agent: *\n"
             "Allow: /api/\n"
             "Disallow: /admin/\n"
+            "Disallow: /django-admin/\n"
             "Disallow: /api/auth/\n"
             "Sitemap: /sitemap.xml\n",
             content_type="text/plain",

@@ -10,7 +10,10 @@ export type User = {
   city?: string;
   province?: string;
   postal_code?: string;
+  phone_verified?: boolean;
   date_joined: string;
+  last_login?: string | null;
+  is_active?: boolean;
 };
 
 export type RegisterData = {
@@ -30,6 +33,31 @@ export type TokenResponse = {
   access: string;
   refresh: string;
   user: User;
+};
+
+export type Address = {
+  id: number;
+  title: string;
+  recipient_name: string;
+  recipient_mobile: string;
+  province: string;
+  city: string;
+  address: string;
+  postal_code: string;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AddressInput = {
+  title?: string;
+  recipient_name?: string;
+  recipient_mobile?: string;
+  province: string;
+  city: string;
+  address: string;
+  postal_code: string;
+  is_default?: boolean;
 };
 
 /**
@@ -59,6 +87,7 @@ export async function login(data: LoginData): Promise<TokenResponse> {
  * خروج کاربر
  */
 export async function logout(): Promise<void> {
+  if (typeof localStorage === "undefined") return;
   localStorage.removeItem("access_token");
   localStorage.removeItem("refresh_token");
 }
@@ -80,6 +109,62 @@ export async function updateMe(data: Partial<User>): Promise<User> {
     data
   );
   return response.user;
+}
+
+/**
+ * تغییر رمز عبور
+ */
+export async function changePassword(data: {
+  old_password: string;
+  new_password: string;
+  confirm_password: string;
+}): Promise<{ success: boolean; message?: string }> {
+  const { data: response } = await api.post<{ success: boolean; message?: string }>(
+    "/auth/change-password/",
+    data
+  );
+  return response;
+}
+
+/**
+ * آدرس‌های کاربر
+ */
+export async function fetchAddresses(): Promise<Address[]> {
+  const { data } = await api.get<{ success: boolean; results: Address[] }>(
+    "/auth/addresses/"
+  );
+  return data.results ?? [];
+}
+
+export async function createAddress(payload: AddressInput): Promise<Address> {
+  const { data } = await api.post<{ success: boolean; result: Address }>(
+    "/auth/addresses/",
+    payload
+  );
+  return data.result;
+}
+
+export async function updateAddress(
+  id: number,
+  payload: Partial<AddressInput>
+): Promise<Address> {
+  const { data } = await api.patch<{ success: boolean; result: Address }>(
+    `/auth/addresses/${id}/`,
+    payload
+  );
+  return data.result;
+}
+
+export async function deleteAddress(id: number): Promise<void> {
+  await api.delete(`/auth/addresses/${id}/`);
+}
+
+export async function setDefaultAddress(id: number): Promise<Address> {
+  const { data } = await api.post<{ success: boolean; result: Address }>(
+    `/auth/addresses/${id}/default/`,
+    {}
+  );
+  return data.result;
 }
 
 /**

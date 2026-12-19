@@ -1,5 +1,5 @@
 """
-مدل‌های پرداخت — نسخه ۱ (بدون درگاه واقعی، آماده اتصال به درگاه‌های ایرانی).
+مدل‌های پرداخت FARVIN — تراکنش‌های درگاه پرداخت (زرین‌پال).
 """
 
 from django.db import models
@@ -17,10 +17,10 @@ class PaymentTransaction(models.Model):
 
     order = models.ForeignKey(Order, related_name="transactions", on_delete=models.CASCADE, verbose_name="سفارش")
     transaction_id = models.CharField(max_length=100, unique=True, db_index=True, verbose_name="شناسه تراکنش")
-    reference_id = models.CharField(max_length=100, blank=True, verbose_name="참조/مرجع درگاه")
+    reference_id = models.CharField(max_length=100, blank=True, verbose_name="شناسه مرجع درگاه")
     amount = models.PositiveBigIntegerField(verbose_name="مبلغ تراکنش (تومان)")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending", verbose_name="وضعیت پرداخت")
-    provider = models.CharField(max_length=50, default="placeholder", verbose_name="ducible پرداخت")
+    provider = models.CharField(max_length=50, default="unconfigured", verbose_name="درگاه پرداخت")
     callback_data = models.JSONField(null=True, blank=True, verbose_name="پاسخ درگاه")
     error_message = models.TextField(blank=True, verbose_name="پیام خطا")
 

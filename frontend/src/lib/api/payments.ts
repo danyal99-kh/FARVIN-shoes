@@ -6,6 +6,8 @@ export type PaymentInitiateResponse = {
   amount: number;
   status: string;
   message: string;
+  payment_url?: string;
+  provider?: string;
 };
 
 export type PaymentCallbackResponse = {
@@ -14,12 +16,43 @@ export type PaymentCallbackResponse = {
   status: string;
 };
 
+export type PaymentStatusResponse = {
+  success: boolean;
+  transaction_id: string;
+  order_number: string;
+  status: string;
+  payment_status: string;
+  order_status: string;
+  amount: number;
+  verified: boolean;
+};
+
 /**
- * شروع فرآیند پرداخت (placeholder در نسخه ۱)
+ * استعلام وضعیت واقعی تراکنش از سرور (صفحه نتیجه پرداخت).
  */
-export async function initiatePayment(orderId: number): Promise<PaymentInitiateResponse> {
+export async function fetchPaymentStatus(
+  transactionId: string,
+  orderNumber?: string
+): Promise<PaymentStatusResponse> {
+  const sp = new URLSearchParams({ transaction_id: transactionId });
+  if (orderNumber) sp.set("order_number", orderNumber);
+  const { data } = await api.get<PaymentStatusResponse>(
+    `/payments/status/?${sp.toString()}`
+  );
+  return data;
+}
+
+/**
+ * شروع فرآیند پرداخت از طریق درگاه پیکربندی‌شده.
+ * در صورت عدم پیکربندی درگاه، سرور خطا برمی‌گرداند و هیچ پرداخت موفقی ثبت نمی‌شود.
+ */
+export async function initiatePayment(
+  orderId: number,
+  guestToken?: string
+): Promise<PaymentInitiateResponse> {
   const { data } = await api.post<PaymentInitiateResponse>("/payments/initiate/", {
     order_id: orderId,
+    guest_token: guestToken || "",
   });
   return data;
 }

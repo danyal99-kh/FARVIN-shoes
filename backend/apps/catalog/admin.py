@@ -1,6 +1,9 @@
 from django.contrib import admin
 from django.utils.html import format_html
-from .models import Category, Brand, ProductAttribute, ProductAttributeValue, Product, ProductVariant, ProductImage
+from .models import (
+    Category, Brand, ProductAttribute, ProductAttributeValue, Product,
+    ProductVariant, ProductImage, HomeSection, ProductPlacement, ProductFavorite,
+)
 
 
 class ProductAttributeValueInline(admin.TabularInline):
@@ -50,6 +53,55 @@ class ProductAttributeAdmin(admin.ModelAdmin):
     prepopulated_fields = {"code": ("name",)}
 
 
+class ProductVariantInline(admin.TabularInline):
+    """تنوع‌های محصول (رنگ، سایز، SKU، موجودی) در همان صفحه محصول."""
+    model = ProductVariant
+    extra = 1
+    fields = ("color", "size", "sku", "stock", "price_modifier", "is_active")
+    readonly_fields = ("created_at",)
+    show_change_link = True
+
+
+class ProductPlacementInline(admin.TabularInline):
+    """جایگاه‌های نمایش محصول در بخش‌های صفحه اصلی."""
+    model = ProductPlacement
+    extra = 1
+    fields = ("section", "sort_order")
+    ordering = ("section", "sort_order")
+
+
+@admin.register(HomeSection)
+class HomeSectionAdmin(admin.ModelAdmin):
+    """تنظیمات بخش‌های محصولات صفحه اصلی."""
+    list_display = (
+        "title", "key", "is_active", "display_limit", "sort_order",
+        "show_view_all", "updated_at",
+    )
+    list_filter = ("is_active", "key")
+    search_fields = ("title", "subtitle", "key")
+    ordering = ("sort_order", "id")
+
+
+@admin.register(ProductPlacement)
+class ProductPlacementAdmin(admin.ModelAdmin):
+    """مدیریت مستقیم جایگاه‌های نمایش محصولات."""
+    list_display = ("product", "section", "sort_order", "created_at")
+    list_filter = ("section",)
+    search_fields = ("product__name", "product__slug")
+    ordering = ("section", "sort_order", "id")
+    autocomplete_fields = ("product",)
+
+
+@admin.register(ProductFavorite)
+class ProductFavoriteAdmin(admin.ModelAdmin):
+    """علاقه‌مندی‌های واقعی ثبت‌شده محصولات."""
+    list_display = ("product", "visitor_key", "user", "created_at")
+    list_filter = ("created_at",)
+    search_fields = ("product__name", "visitor_key", "user__mobile")
+    readonly_fields = ("created_at",)
+    ordering = ("-created_at",)
+
+
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     """مدیریت محصولات — دسترسی کامل به inserted / ویرایش / نشر."""
@@ -62,6 +114,7 @@ class ProductAdmin(admin.ModelAdmin):
         "gender",
         "base_price",
         "status_badge",
+        "discount_percent",
         "is_featured",
         "is_bestseller",
         "is_new",
@@ -79,7 +132,7 @@ class ProductAdmin(admin.ModelAdmin):
     )
     search_fields = ("name", "slug", "category__name", "brand__name")
     prepopulated_fields = {"slug": ("name",)}
-    inlines = [ProductAttributeValueInline]
+    inlines = [ProductAttributeValueInline, ProductVariantInline, ProductPlacementInline]
     readonly_fields = ("created_at", "updated_at")
     date_hierarchy = "created_at"
     actions = [
@@ -97,7 +150,10 @@ class ProductAdmin(admin.ModelAdmin):
     fieldsets = (
         ("اساس", {"fields": ("name", "slug", "description", "short_description")}),
         ("دسته‌بندی و برند", {"fields": ("category", "brand", "gender")}),
-        ("قیمت و موجودی", {"fields": ("base_price",)}),
+        (
+            "قیمت و تخفیف",
+            {"fields": ("base_price", "discount_percent", "discount_starts_at", "discount_ends_at")},
+        ),
         ("وضعیت انتشار", {"fields": ("status", "is_featured", "is_bestseller", "is_new")}),
         ("تاریخ‌ها", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
     )
@@ -126,7 +182,7 @@ class ProductAdmin(admin.ModelAdmin):
     @admin.action(description="حذف علامت منتخب مدیر")
     def unmark_featured(self, request, queryset):
         updated = queryset.update(is_featured=False)
-        self.message_user(request, f"علامت المنت花園 در {updated} محصول حذف شد.")
+        self.message_user(request, f"علامت منتخب مدیر از {updated} محصول حذف شد.")
 
     @admin.action(description="علامت‌گذاری به عنوان پرفروش")
     def mark_bestseller(self, request, queryset):
@@ -196,7 +252,7 @@ class ProductVariantAdmin(admin.ModelAdmin):
     search_fields = ("sku", "product__name", "color", "size")
     ordering = ("product", "color", "size")
     inlines = [ProductImageInline]
-    actions = ["activate_variants", "deactivate_variants", "reset_reserved_stock"]
+    actions = ["activate_variants", "deactivate_variants"]
 
     @admin.action(description="فعال‌سازی تنوع‌های انتخاب‌شده")
     def activate_variants(self, request, queryset):
@@ -207,11 +263,6 @@ class ProductVariantAdmin(admin.ModelAdmin):
     def deactivate_variants(self, request, queryset):
         updated = queryset.update(is_active=False)
         self.message_user(request, f"{updated} تنوع غیرفعال شد.")
-
-    @admin.action(description="پاکسازی رزرو موجودی")
-    def reset_reserved_stock(self, request, queryset):
-        updated = queryset.update(reserved_stock=0)
-        self.message_user(request, f"رزرو موجودی {updated} تنوع پاکسازی شد.")
 
 
 @admin.register(ProductImage)

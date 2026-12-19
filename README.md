@@ -1,150 +1,117 @@
 # FARVIN SHOES
 
-فروشگاه اینترنتی حرفه‌ای فروش کفش با برند **FARVIN SHOES** و شعار **PREMIUM FOOTWEAR**.
+فروشگاه اینترنتی کفش با برند **FARVIN SHOES** و شعار **PREMIUM FOOTWEAR**.
 
-## ساختار پروژه (Monorepo)
+## ساختار پروژه
 
 ```
 farvin/
-  frontend/          # Next.js 14 + TypeScript + Tailwind CSS (RTL, PWA)
-  backend/           # Django 5.1 + DRF + Django Channels (PostgreSQL + Redis)
+  frontend/          # Next.js 14 (App Router) + TypeScript + Tailwind (RTL, PWA)
+  backend/           # Django 5.1 + DRF + Channels (PostgreSQL, Redis, Daphne)
   infrastructure/    # Nginx reverse proxy
-  docker-compose.yml
+  docker-compose.yml     # پیکربندی Production
+  docker-compose.dev.yml # Override توسعه (hot-reload)
   .env.example
-  README.md
-  .gitignore
-  Makefile
 ```
 
 ## تکنولوژی‌ها
 
-| لایه | تکنولوژی | نسخه |
-|------|----------|------|
-| Frontend | Next.js (App Router), React, TypeScript, Tailwind CSS | 14.2 |
-| Backend | Python, Django, Django REST Framework, Django Channels | 5.1 |
-| Database | PostgreSQL | 15 |
-| Cache / Realtime | Redis | 7 |
-| ASGI Server | Daphne | 4.0 |
-| Web Server | Nginx | alpine |
-| Authentication | JWT (simplejwt) | 5.3 |
-| API Docs | drf-spectacular | 0.27 |
-| Background Tasks | Django Q | 1.5 |
+| لایه | تکنولوژی |
+|------|----------|
+| Frontend | Next.js 14.2 (App Router), React, TypeScript, Tailwind CSS |
+| Backend | Django 5.1, Django REST Framework, Django Channels |
+| Database | PostgreSQL 15 |
+| Cache / Realtime | Redis 7 |
+| ASGI Server | Daphne 4 |
+| Web Server | Nginx (alpine) |
+| Authentication | JWT (simplejwt) |
+| API Docs | drf-spectacular |
+| Background Tasks | django-q2 |
 
-## هویت بصری FARVIN
-
-- نام برند: **FARVIN SHOES** (در هدر، لوگو، فوتر، متادیتا، PWA Manifest)
-- شعار: **PREMIUM FOOTWEAR**
-- پالت رنگی به عنوان متغیرهای CSS در `:root` (globals.css)
-- RTL کامل، فونت Vazirmatn، واحد تومان
-- حالت‌های Hover، Focus، Active، Disabled با رنگ‌های یکپارچه
-
-## راه‌اندازی سریع (توسعه)
+## راه‌اندازی (Production)
 
 ```bash
-# ۱. فایل متغیر محیطی را بسازید
 cp .env.example .env
-# (مقادیر حساس را در .env قرار دهید — هرگز در Git commit نکنید)
-
-# ۲. اجرا با Docker Compose
-docker-compose up --build
-
-# ۳. Migration و ایجاد مدیر (اتوماتیک از طریق entrypoint.sh)
-# یا به صورت دستی:
-docker-compose exec backend python manage.py migrate --noinput
-docker-compose exec backend python manage.py createsuperuser
-
-# ۴. دسترسی
-# Frontend: http://localhost:3000
-# Backend API: http://localhost:8000/api
-# API Docs: http://localhost:8000/api/docs/
-# Admin: http://localhost:8000/admin
+# فایل .env را ویرایش کنید: SECRET_KEY، رمز دیتابیس، دامنه‌ها، تنظیمات درگاه پرداخت و ...
+docker compose up -d --build
 ```
 
-##Makefile دستورات
+پس از اجرا:
+
+- فروشگاه (از طریق Nginx): `http://localhost:8080`
+- پنل مدیریت فروشگاه (Next.js): `http://localhost:8080/admin/login`
+- API: `http://localhost:8080/api/` (مستقیم روی host: `http://localhost:8001/api/`)
+- مستندات API: `http://localhost:8080/api/docs/`
+- Django Admin (در صورت نیاز): `http://localhost:8080/django-admin/`
+
+> در Production واقعی، Nginx را پشت HTTPS (مثلاً Certbot/ترمینال TLS) قرار دهید و
+> `ALLOWED_HOSTS`، `CORS_ALLOWED_ORIGINS`، `CSRF_TRUSTED_ORIGINS`، `SECURE_SSL_REDIRECT=True`،
+> `SESSION_COOKIE_SECURE=True` و `CSRF_COOKIE_SECURE=True` را متناسب با دامنه خود تنظیم کنید.
+
+### حالت توسعه (hot-reload)
 
 ```bash
-make up             # اجرای پروژه با Docker Compose
-make down           # متوقف کردن سرویس‌ها
-make build          # ساخت ایmeج‌های داکر
-make migrate        - اجرای Migrationها در بک‌اند
-make superuser      # ساخت مدیر اولیه
-make test-backend   # اجرای تست‌های بک‌اند
-make frontend-install # نصب وابستگی‌های فِرونت
+make up-dev
 ```
 
-## مراحل توسعه (برنامه ۱۳ فازی)
+- Frontend: `http://localhost:3001`
+- Backend: `http://localhost:8001`
+- Nginx: `http://localhost:8080`
 
-| فاز | عنوان | وضعیت |
-|-----|-------|-------|
-| ۱ | بررسی پروژه و هویت بصری FARVIN | ✅ انجام شد |
-| ۲ | زیرساخت، Docker، دیتابیس، Migrationها | ✅ انجام شد |
-| ۳ | احراز هویت (ثبت‌نام/ورود/ثبت⁩ الخروج) | ✅ API آماده |
-| ۴ | مدیریت محصولات، دسته‌بندی، Variantها | ✅ API آماده |
-| ۵ | صفحات فروشگاه (خانه، فروشگاه، محصول) | ✅ UI connect شده به API |
-| ۶ | جست‌وجو، فیلتر، مرتب‌سازی | ✅ فیلترهای UI آماده |
-| ۷ | سبد خرید و تسویه‌حساب | ✅ UI آماده |
-| ۸ | سیستم سفارش و مدیریت موجودی | ✅ مدل‌ها و سیگنال‌ها |
-| ۹ | سیستم پرداخت (آماده اتصال درگاه) | ✅ Placeholder آماده |
-| ۱۰ | اعلان Countries랜드 پنل مدیریت (Channels + Redis) | ✅ Consumer + Signal |
-| ۱۱ | تخفیف، علاقه‌مندی، مقایسه | ✅ UI + API |
-| ۱۲ | SEO و PWA | ✅ Sitemap, Robots, Manifest, SW |
-| ۱۳ | تست، امنیت، آماده‌سازی Production | ⏳ در حال انجام |
+## درگاه پرداخت
 
-## ویژگی‌های کلیدی
+پرداخت واقعی از طریق **زرین‌پال API v4** پیاده‌سازی شده است. برای فعال‌سازی:
 
-- **احراز هویت:** ثبت‌نام و ورود با شماره موبایل + رمز عبور (هش‌شده با bcrypt)
-- **محصولات:** دسته‌بندی درختی، برند، ویژگی‌های پویا (Dynamic Attributes)، واریانت رنگ/سایز/موجودی مستقل
-- **موجودی:** رزرو اتمیک در سطح دیتابیس، آزادسازی رزرو، تبدیل رزرو به فروش
-- **سفارشات:** سفارش مهمان و کاربری، وضعیت سفارش و پرداخت مستقل، سناشپوت قیمت
-- **پرداخت:** معماری Payment Service مستقل، idempotent callback، trاکنش placeholder
-- **اعلان بلادرنگ:** Django Channels + Redis، WebSocket برای پنل مدیریت
-- **تخفیف:** کد تخفیف درصدی/مبلغ ثابت، تاریخ شروع/پایان، محدودیت استفاده
-- **علاقه‌مندی و مقایسه:** ذخیره در یک مرورگر، مقایسه ۲-۴ محصول
-- **SEO:** sitemap.xml، robots.txt، Open Graph، Twitter Cards، Schema آماده
-- **PWA:** Web App Manifest، Service Worker، نمایش Standalone
-- **Docker:** multi-container با PostgreSQL، Redis، Backend، Frontend، Nginx
+```env
+PAYMENT_PROVIDER=zarinpal
+PAYMENT_MERCHANT_ID=<merchant-id>
+PAYMENT_CALLBACK_URL=https://your-domain.com/api/payments/callback/
+PAYMENT_RETURN_URL=https://your-domain.com/payment/result
+```
 
-## فایل‌های ایجاد شده در این مرحله
+- بدون پیکربندی معتبر، درخواست شروع پرداخت با خطا (503) رد می‌شود، سفارش لغو و رزرو موجودی آزاد می‌شود؛ **هیچ پرداخت موفقی شبیه‌سازی نمی‌شود**.
+- موفقیت پرداخت فقط پس از `verify` سمت سرور با درگاه ثبت می‌شود.
+- موجودی واریانت‌ها (رنگ/سایز) هنگام ایجاد سفارش به‌صورت اتمیک رزرو و پس از تایید پرداخت به فروش قطعی تبدیل می‌شود؛ در صورت شکست/لغو/انقضا آزاد می‌شود.
+- سفارش‌های منقضی به‌صورت دوره‌ای توسط سرویس `beat` (`expire_unpaid_orders`) آزاد می‌شوند.
 
-### Backend (جدید)
-- `backend/apps/core/migrations/` — Migration AuditLog
-- `backend/apps/accounts/migrations/` — Migration کاربر سفارشی
-- `backend/apps/catalog/migrations/` — Migrationهایت کاتالوگ
-- `backend/apps/catalog/sitemaps.py` — Sitemap سئو
-- `backend/apps/orders/migrations/` — Migration سفارش‌ها
-- `backend/apps/orders/consumers.py` — WebSocket Consumer اعلان
-- `backend/apps/orders/routing.py` — مسیر WebSocket
-- `backend/apps/orders/signals.py` — سیگنال broadcaster سفارش جدید
-- `backend/apps/payments/migrations/` — Migration پرداخت
-- `backend/apps/discounts/migrations/` — Migration تخفیف
-- `backend/apps/banners/migrations/` — Migration بنر
-- `backend/apps/*/tests.py` — تست‌های unités
-- `backend/pytest.ini` — پیکربندی تست
+## چرخه سفارش و پرداخت
 
-### Frontend (جدید)
-- `frontend/src/lib/api/catalog.ts` — سرویس محصولات، دسته‌بندی، برند، بنر
-- `frontend/src/lib/api/auth.ts` — سرویس احراز هویت JWT
-- `frontend/src/lib/api/orders.ts` — سرویس سفارش‌ها
-- `frontend/src/lib/api/payments.ts` — سرویس پرداخت placeholder
-- `frontend/src/lib/api/discounts.ts` — سرویس اعتبارسنجی کد تخفیف
-- `frontend/src/app/page.tsx` — بازنویسی کامل با اتصال به API، relationalists، مقایسه
-- `frontend/src/app/sitemap.ts` — SitemapNext.js
-- `frontend/src/app/robots.ts` — RobotsNext.js
-- `frontend/public/robots.txt` — Robots استاتیک
-- `frontend/src/app/globals.css` — اضافه cart-badge
+1. `POST /api/orders/` — اعتبارسنجی سمت سرور قیمت، تخفیف و ارسال، رزرو اتمیک موجودی، پشتیبانی از `idempotency_key` و سفارش مهمان/کاربر.
+2. `POST /api/payments/initiate/` — ایجاد تراکنش و دریافت لینک درگاه (نیاز به `guest_token` برای مهمان).
+3. `GET /api/payments/callback/` — بررسی Authority/Amount/Status، `verify` با درگاه، تبدیل رزرو به فروش، هدایت مرورگر به `PAYMENT_RETURN_URL`.
+4. `POST /api/orders/track/` — پیگیری سفارش مهمان با شماره سفارش + موبایل.
 
-### Infrastructure
-- `docker-compose.yml` — به‌روز شده (daphne به جای runserver برای WebSocket)
-- `Makefile` — دستورات مدیریت پروژه
-- `README.md` — به‌روز شده
+## دستورهای Makefile
 
-## لوگو
+```bash
+make up               # اجرای Production
+make up-dev           # اجرای توسعه
+make down             # توقف سرویس‌ها
+make build            # ساخت ایمیج‌ها
+make migrate          # اجرای Migrationها
+make superuser        # ساخت مدیر
+make test-backend     # تست‌های بک‌اند (62 تست)
+make test-frontend    # TypeScript typecheck
+make frontend-build   # Build فرانت‌اند
+make check            # بررسی پیکربندی Django
+make logs             # لاگ سرویس‌ها
+```
 
-فایل لوغو فعلی (`frontend/public/favicon.svg` و `frontend/public/icons/icon-512x512.svg`) placeholder است. لطفاً فایل لوگو اصلی FARVIN را جایگزین کنید (بدون تغییر شکل، نسبت ابعاد، یا فیلتر رنگی).
+## ویژگی‌ها
 
-## امنیتی
+- **فروشگاه:** خانه، فروشگاه با فیلتر/جستجو/مرتب‌سازی سمت سرور و صفحه‌بندی، صفحه محصول با انتخاب رنگ/سایز و موجودی، سبد خرید با تعداد، علاقه‌مندی و مقایسه (ذخیره در مرورگر)، پیگیری سفارش.
+- **پرداخت:** تسویه مهمان/کاربر، اعتبارسنجی فیلدها، محاسبه سمت سرور، اتصال به درگاه واقعی، صفحه نتیجه پرداخت.
+- **حساب کاربری:** ثبت‌نام/ورود با موبایل و JWT با refresh خودکار.
+- **پنل مدیریت:** دیشبورد، محصولات و واریانت‌ها، دسته‌بندی‌ها، برندها، سفارش‌ها (تغییر وضعیت و لغو با آزادسازی موجودی؛ وضعیت پرداخت فقط خواندنی)، تخفیف‌ها، بنرها، کاربران، تنظیمات فروشگاه.
+- **امنیت:** اعتبارسنجی آپلود تصویر، کنترل دسترسی مالک/ادمین، محدودیت نرخ درخواست، محافظت از آخرین مدیر ارشد، هدرهای امنیتی Nginx، عدم افشای توکن مهمان در پیگیری سفارش.
+- **SEO:** متادیتای داینامیک محصول، Sitemap داینامیک، Robots، Open Graph، Manifest و PWA.
 
-- کلیدهای محرمانه فقط در `.env` (هرگز در Git commit نشود)
-- CSRF، XSS، SQL Injection از طریق Django محافظت می‌شوند
-- Rate Limiting از طریق django-ratelimit
-- کوکی‌های امن در Production (HTTPS)# FARVIN-shoes
+## توسعه
+
+```bash
+cd frontend && npm ci
+npx tsc --noEmit
+npm run build
+
+docker compose exec backend python manage.py test apps.accounts apps.catalog apps.discounts apps.orders apps.payments
+```

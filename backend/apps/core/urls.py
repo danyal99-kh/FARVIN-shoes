@@ -3,6 +3,8 @@ from .views import (
     DashboardStatsView,
     AdminOrderListView,
     AdminOrderDetailView,
+    AdminCustomerListView,
+    AdminCustomerDetailView,
     AdminProductListView,
     AdminProductDetailView,
     AdminCategoryListView,
@@ -15,13 +17,23 @@ from .views import (
     AdminBannerDetailView,
     AdminUserListView,
     AdminUserDetailView,
+    AdminHomeSectionListView,
+    AdminHomeSectionDetailView,
+    AdminHomeSectionProductListView,
+    AdminHomeSectionProductDetailView,
+    AdminSettingsView,
+    PublicSettingsView,
+    HealthView,
 )
 
 urlpatterns = [
+    path("health/", HealthView.as_view(), name="health"),
     # Administrative dashboard endpoints (graphical admin panel)
     path("admin/dashboard-stats/", DashboardStatsView.as_view(), name="admin-dashboard-stats"),
     path("admin/orders/", AdminOrderListView.as_view(), name="admin-orders"),
     path("admin/orders/<int:pk>/", AdminOrderDetailView.as_view(), name="admin-order-detail"),
+    path("admin/customers/", AdminCustomerListView.as_view(), name="admin-customers"),
+    path("admin/customers/<int:pk>/", AdminCustomerDetailView.as_view(), name="admin-customer-detail"),
     path("admin/products/", AdminProductListView.as_view(), name="admin-products"),
     path("admin/products/<int:pk>/", AdminProductDetailView.as_view(), name="admin-product-detail"),
     path("admin/categories/", AdminCategoryListView.as_view(), name="admin-categories"),
@@ -34,4 +46,10 @@ urlpatterns = [
     path("admin/banners/<int:pk>/", AdminBannerDetailView.as_view(), name="admin-banner-detail"),
     path("admin/users/", AdminUserListView.as_view(), name="admin-users"),
     path("admin/users/<int:pk>/", AdminUserDetailView.as_view(), name="admin-user-detail"),
+    path("admin/homepage/sections/", AdminHomeSectionListView.as_view(), name="admin-homepage-sections"),
+    path("admin/homepage/sections/<str:key>/", AdminHomeSectionDetailView.as_view(), name="admin-homepage-section-detail"),
+    path("admin/homepage/sections/<str:key>/products/", AdminHomeSectionProductListView.as_view(), name="admin-homepage-section-products"),
+    path("admin/homepage/sections/<str:key>/products/<int:product_id>/", AdminHomeSectionProductDetailView.as_view(), name="admin-homepage-section-product-detail"),
+    path("admin/settings/", AdminSettingsView.as_view(), name="admin-settings"),
+    path("store/settings/", PublicSettingsView.as_view(), name="store-settings"),
 ]

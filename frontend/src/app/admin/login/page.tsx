@@ -21,8 +21,18 @@ export default function AdminLogin() {
       await adminLogin({ mobile, password });
       router.replace("/admin/dashboard");
     } catch (err: any) {
+      const raw = err?.response?.data?.error;
+      const firstError = (value: any): string => {
+        if (!value) return "";
+        if (typeof value === "string") return value;
+        if (Array.isArray(value)) return String(value[0] ?? "");
+        if (typeof value === "object") return firstError(Object.values(value)[0]);
+        return String(value);
+      };
       setError(
-        err?.response?.data?.error?.non_field_errors?.[0] ||
+        firstError(raw) ||
+        err?.response?.data?.detail ||
+        err?.message ||
         "شماره موبایل یا رمز عبور اشتباه است."
       );
     } finally {

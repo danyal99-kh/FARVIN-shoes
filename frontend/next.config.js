@@ -1,19 +1,29 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  skipTrailingSlashRedirect: true,
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "http", hostname: "localhost" },
     ],
   },
-  async rewrites() {
-    return [
+async rewrites() {
+  return [
+      {
+        source: "/api/:path*/",
+        destination: `${process.env.BACKEND_URL || "http://localhost:8000"}/api/:path*/`,
+      },
       {
         source: "/api/:path*",
-        destination: "http://localhost:8000/api/:path*",
+        destination: `${process.env.BACKEND_URL || "http://localhost:8000"}/api/:path*`,
       },
-    ];
-  },
+      {
+        source: "/media/:path*",
+        destination: `${process.env.BACKEND_URL || "http://localhost:8000"}/media/:path*`,
+      },
+  ];
+},
 };
 
 module.exports = nextConfig;

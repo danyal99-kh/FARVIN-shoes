@@ -1,7 +1,20 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.utils.html import format_html
-from .models import User
+from .models import Address, User
+
+
+class AddressInline(admin.TabularInline):
+    model = Address
+    extra = 0
+    fields = ("title", "recipient_name", "recipient_mobile", "province", "city", "address", "postal_code", "is_default")
+
+
+@admin.register(Address)
+class AddressAdmin(admin.ModelAdmin):
+    list_display = ("user", "title", "recipient_name", "province", "city", "postal_code", "is_default", "updated_at")
+    list_filter = ("is_default", "province", "city")
+    search_fields = ("user__mobile", "recipient_name", "recipient_mobile", "address", "postal_code")
 
 
 @admin.register(User)
@@ -21,6 +34,7 @@ class CustomUserAdmin(UserAdmin):
     search_fields = ("mobile", "first_name", "last_name", "email")
     ordering = ("-date_joined",)
     readonly_fields = ("date_joined", "last_login")
+    inlines = [AddressInline]
 
     fieldsets = (
         (None, {"fields": ("mobile", "password")}),

@@ -8,7 +8,13 @@
 - ProductImage: تصاویر محصول (متصل به Variant، تصویر اصلی، مرتب‌سازی)
 """
 
-from django.db import models
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models, transaction
+from django.db.models import F
+from django.db.models.functions import Greatest
+from django.utils import timezone
 from django.utils.text import slugify
 
 
@@ -99,7 +105,7 @@ class ProductAttribute(models.Model):
 
 class ProductAttributeValue(models.Model):
     """
-    مقدار یک ویژگی برای یک محصول خاص (اتصال pویmany به Product).
+    مقدار یک ویژگی برای یک محصول خاص.
     """
 
     product = models.ForeignKey(
@@ -159,9 +165,23 @@ class Product(models.Model):
     base_price = models.PositiveBigIntegerField(verbose_name="قیمت پایه (تومان)")
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft", verbose_name="وضعیت")
+    # این سه پرچم برای سازگاری با فیلترها و رابط‌های قبلی حفظ شده‌اند و هنگام
+    # ذخیره جایگاه‌های صفحه اصلی با بخش‌های متناظر همگام می‌شوند.
     is_featured = models.BooleanField(default=False, verbose_name="منتخب مدیر")
     is_bestseller = models.BooleanField(default=False, verbose_name="پرفروش")
     is_new = models.BooleanField(default=False, verbose_name="جدید")
+
+    discount_percent = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="درصد تخفیف محصول",
+    )
+    discount_starts_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="شروع تخفیف محصول"
+    )
+    discount_ends_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="پایان تخفیف محصول"
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -191,6 +211,156 @@ class Product(models.Model):
     def get_absolute_url(self):
         return f"/products/{self.slug}/"
 
+    def clean(self):
+        super().clean()
+        if self.discount_percent < 0 or self.discount_percent > 100:
+            raise ValidationError({"discount_percent": "درصد تخفیف باید بین ۰ تا ۱۰۰ باشد."})
+        if (
+            self.discount_starts_at
+            and self.discount_ends_at
+            and self.discount_ends_at <= self.discount_starts_at
+        ):
+            raise ValidationError(
+                {"discount_ends_at": "تاریخ پایان تخفیف باید بعد از تاریخ شروع باشد."}
+            )
+
+    def active_discount_percent(self, now=None):
+        """درصد تخفیف معتبر در لحظه فعلی (۰ یعنی تخفیف فعال نیست)."""
+        percent = int(self.discount_percent or 0)
+        if percent <= 0:
+            return 0
+        now = now or timezone.now()
+        if self.discount_starts_at and now < self.discount_starts_at:
+            return 0
+        if self.discount_ends_at and now > self.discount_ends_at:
+            return 0
+        return min(percent, 100)
+
+    @property
+    def has_active_discount(self):
+        return self.active_discount_percent() > 0
+
+    def apply_discount(self, amount, now=None):
+        amount = max(int(amount or 0), 0)
+        percent = self.active_discount_percent(now)
+        if not percent:
+            return amount
+        return max(amount - (amount * percent // 100), 0)
+
+
+class HomeSection(models.Model):
+    """تنظیمات نمایش هر بخش محصولات در صفحه اصلی.
+
+    هر بخش یک ردیف تنظیمات دارد (عنوان، توضیح، فعال/غیرفعال، تعداد نمایش و
+    ترتیب قرارگیری در صفحه اصلی) و محصولات از طریق ProductPlacement به آن
+    متصل می‌شوند.
+    """
+
+    SECTION_CHOICES = [
+        ("editor_pick", "پیشنهاد ویژه مدیر"),
+        ("bestsellers", "پرفروش‌ترین محصولات"),
+        ("newest", "جدیدترین محصولات"),
+        ("cheapest", "ارزان‌ترین محصولات"),
+        ("discounted", "محصولات تخفیف‌دار"),
+        ("special", "محصولات ویژه"),
+        ("popular", "محبوب‌ترین محصولات"),
+    ]
+
+    key = models.CharField(
+        max_length=32,
+        choices=SECTION_CHOICES,
+        unique=True,
+        verbose_name="کلید بخش",
+    )
+    title = models.CharField(max_length=120, verbose_name="عنوان بخش")
+    subtitle = models.CharField(max_length=255, blank=True, verbose_name="توضیح کوتاه")
+    is_active = models.BooleanField(default=True, verbose_name="فعال در صفحه اصلی")
+    display_limit = models.PositiveSmallIntegerField(default=8, verbose_name="تعداد نمایش")
+    sort_order = models.PositiveSmallIntegerField(default=0, verbose_name="ترتیب در صفحه اصلی")
+    show_view_all = models.BooleanField(default=True, verbose_name="نمایش لینک مشاهده همه")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="آخرین بروزرسانی")
+
+    class Meta:
+        verbose_name = "بخش صفحه اصلی"
+        verbose_name_plural = "بخش‌های صفحه اصلی"
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class ProductPlacement(models.Model):
+    """اتصال محصول به یک یا چند بخش صفحه اصلی (بدون تکرار اطلاعات محصول)."""
+
+    SECTION_CHOICES = HomeSection.SECTION_CHOICES
+
+    product = models.ForeignKey(
+        Product,
+        related_name="placements",
+        on_delete=models.CASCADE,
+        verbose_name="محصول",
+    )
+    section = models.CharField(
+        max_length=32, choices=SECTION_CHOICES, verbose_name="بخش صفحه اصلی"
+    )
+    sort_order = models.PositiveIntegerField(default=0, verbose_name="ترتیب نمایش دستی")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="زمان ایجاد")
+
+    class Meta:
+        verbose_name = "جایگاه نمایش محصول"
+        verbose_name_plural = "جایگاه‌های نمایش محصولات"
+        ordering = ["sort_order", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "section"], name="unique_product_home_section"
+            )
+        ]
+        indexes = [
+            models.Index(fields=["section", "sort_order"]),
+            models.Index(fields=["product", "section"]),
+        ]
+
+    def __str__(self):
+        return f"{self.product} — {self.get_section_display()}"
+
+
+class ProductFavorite(models.Model):
+    """علاقه‌مندی واقعی محصول برای محاسبه بخش «محبوب‌ترین محصولات»."""
+
+    product = models.ForeignKey(
+        Product,
+        related_name="favorites",
+        on_delete=models.CASCADE,
+        verbose_name="محصول",
+    )
+    visitor_key = models.CharField(max_length=100, verbose_name="شناسه بازدیدکننده")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="favorite_products",
+        verbose_name="کاربر",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="زمان ثبت")
+
+    class Meta:
+        verbose_name = "علاقه‌مندی محصول"
+        verbose_name_plural = "علاقه‌مندی‌های محصولات"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "visitor_key"],
+                name="unique_product_favorite_visitor",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["product"]),
+            models.Index(fields=["visitor_key"]),
+        ]
+
+    def __str__(self):
+        return f"{self.product} — {self.visitor_key}"
+
 
 class ProductVariant(models.Model):
     """
@@ -213,7 +383,7 @@ class ProductVariant(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "تنوع محصول (ورientasnt)"
+        verbose_name = "تنوع محصول (رنگ و سایز)"
         verbose_name_plural = "تنوع‌های محصول"
         unique_together = ("product", "color", "size")
         indexes = [
@@ -224,40 +394,78 @@ class ProductVariant(models.Model):
     def __str__(self):
         return f"{self.product.name} — {self.color} — {self.size}"
 
+    def clean(self):
+        super().clean()
+        if self.stock < self.reserved_stock:
+            raise ValidationError({"stock": "موجودی کل نمی‌تواند کمتر از موجودی رزروشده باشد."})
+        if self.product_id and self.product.base_price + self.price_modifier < 0:
+            raise ValidationError({"price_modifier": "قیمت نهایی واریانت نمی‌تواند منفی باشد."})
+
     @property
     def available_stock(self):
         """موجودی قابل فروش = موجودی کل − رزرو شده."""
         return max(self.stock - self.reserved_stock, 0)
 
     @property
+    def original_price(self):
+        return max(self.product.base_price + self.price_modifier, 0)
+
+    @property
     def final_price(self):
-        return self.product.base_price + self.price_modifier
+        """قیمت نهایی فروش با اعمال آخرین قیمت پایه/واریانت و تخفیف فعال محصول."""
+        return self.product.apply_discount(self.original_price)
 
     def reserve(self, quantity):
-        """رزرو اتمیک موجودی (در داخل transaction استفاده شود)."""
-        if self.available_stock < quantity:
+        """رزرو اتمیک موجودی با شرط در خود کوئری (بدون race condition)."""
+        quantity = int(quantity)
+        if quantity <= 0:
             return False
-        self.reserved_stock = models.F("reserved_stock") + quantity
-        self.save(update_fields=["reserved_stock"])
-        return True
+        with transaction.atomic():
+            updated = ProductVariant.objects.filter(
+                pk=self.pk,
+                stock__gte=F("reserved_stock") + quantity,
+            ).update(reserved_stock=F("reserved_stock") + quantity)
+            if updated != 1:
+                self.refresh_from_db(fields=["stock", "reserved_stock"])
+                return False
+            self.refresh_from_db(fields=["stock", "reserved_stock"])
+            return True
 
     def release_reservation(self, quantity):
-        """آزادسازی رزرو موجودی."""
-        self.reserved_stock = models.F("reserved_stock") - quantity
-        self.save(update_fields=["reserved_stock"])
-        self.refresh_from_db(fields=["reserved_stock"])
-        if self.reserved_stock < 0:
-            self.reserved_stock = 0
-            self.save(update_fields=["reserved_stock"])
+        """آزادسازی اتمیک رزرو موجودی (هرگز منفی نمی‌شود)."""
+        quantity = int(quantity)
+        if quantity <= 0:
+            return True
+        with transaction.atomic():
+            updated = ProductVariant.objects.filter(
+                pk=self.pk,
+                reserved_stock__gte=quantity,
+            ).update(reserved_stock=F("reserved_stock") - quantity)
+            if updated != 1:
+                # هرگز رزرو بیش از مقدار موجود را منفی نکن؛ مقدار را در صفر نگه دار
+                # بدون دست‌زدن به سهم رزروهای دیگر.
+                ProductVariant.objects.filter(pk=self.pk).update(
+                    reserved_stock=Greatest(F("reserved_stock") - quantity, 0)
+                )
+            self.refresh_from_db(fields=["stock", "reserved_stock"])
+            return True
 
     def confirm_sale(self, quantity):
-        """تبدیل رزرو به فروش قطعی (کاهش موجودی real و رزرو)."""
-        if self.stock < quantity:
+        """تبدیل اتمیک رزرو به فروش قطعی (کاهش موجودی کل و رزرو)."""
+        quantity = int(quantity)
+        if quantity <= 0:
             return False
-        self.stock = models.F("stock") - quantity
-        self.reserved_stock = models.F("reserved_stock") - quantity
-        self.save(update_fields=["stock", "reserved_stock"])
-        return True
+        with transaction.atomic():
+            updated = ProductVariant.objects.filter(
+                pk=self.pk,
+                stock__gte=quantity,
+                reserved_stock__gte=quantity,
+            ).update(
+                stock=F("stock") - quantity,
+                reserved_stock=F("reserved_stock") - quantity,
+            )
+            self.refresh_from_db(fields=["stock", "reserved_stock"])
+            return updated == 1
 
 
 class ProductImage(models.Model):

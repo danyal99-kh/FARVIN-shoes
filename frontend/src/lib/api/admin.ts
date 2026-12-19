@@ -1,4 +1,5 @@
 import api from "../api";
+import type { OrderItem, Shipment, StatusHistoryItem, TimelineItem } from "./orders";
 
 export type AdminUser = {
   id: number;
@@ -52,6 +53,10 @@ export async function adminLogin(data: {
     "/auth/login/",
     data
   );
+  if (!response?.user?.is_staff) {
+    await adminLogout();
+    throw new Error("شما دسترسی مدیر سیستم را ندارید.");
+  }
   if (response.access) {
     localStorage.setItem("admin_access_token", response.access);
     localStorage.setItem("admin_refresh_token", response.refresh);
@@ -95,7 +100,9 @@ export function getAdminToken(): string | null {
  * بررسی مدیر به لاگ رسیده باشد
  */
 export function isAdminAuthenticated(): boolean {
-  return !!getAdminToken();
+  const token = getAdminToken();
+  const user = getAdminUser();
+  return !!token && !!user && !!user.is_staff;
 }
 
 /**
@@ -130,74 +137,268 @@ export type AdminOrder = {
   order_number: string;
   guest_name?: string;
   guest_mobile?: string;
-  user?: number;
-  user_mobile?: string;
+  guest_province?: string;
+  guest_city?: string;
+  guest_address?: string;
+  guest_postal_code?: string;
+  user?: number | null;
+  user_mobile?: string | null;
+  user_name?: string | null;
+  user_email?: string | null;
   status: string;
+  status_label?: string;
   payment_status: string;
+  payment_status_label?: string;
   total_amount: number;
+  subtotal?: number;
+  shipping_cost?: number;
+  discount_amount?: number;
+  inventory_state?: string;
+  cancellation_reason?: string;
+  admin_note?: string;
+  paid_at?: string | null;
   created_at: string;
+  updated_at?: string;
   items_count: number;
+  items?: OrderItem[];
+  shipment?: Shipment | null;
+  status_history?: StatusHistoryItem[];
+  timeline?: TimelineItem[];
 };
 
-export async function fetchAdminOrders(params?: {
+export type AdminOrderFilters = {
   status?: string;
   payment_status?: string;
+  q?: string;
+  customer?: number | string;
+  date_from?: string;
+  date_to?: string;
   page?: number;
-}): Promise<AdminPaginated<AdminOrder>> {
+  page_size?: number;
+};
+
+export async function fetchAdminOrders(
+  params?: AdminOrderFilters
+): Promise<AdminPaginated<AdminOrder>> {
   const sp = new URLSearchParams();
   if (params?.status) sp.set("status", params.status);
   if (params?.payment_status) sp.set("payment_status", params.payment_status);
+  if (params?.q) sp.set("q", params.q);
+  if (params?.customer) sp.set("customer", String(params.customer));
+  if (params?.date_from) sp.set("date_from", params.date_from);
+  if (params?.date_to) sp.set("date_to", params.date_to);
   if (params?.page) sp.set("page", String(params.page));
+  if (params?.page_size) sp.set("page_size", String(params.page_size));
+  const query = sp.toString();
   const { data } = await api.get<AdminPaginated<AdminOrder>>(
-    `/admin/orders/?${sp.toString()}`
+    `/admin/orders/${query ? `?${query}` : ""}`
   );
   return data;
 }
 
-/**
- * تغییر وضعیت سفارش توسط مدیر
- */
-export async function updateOrderStatus(
+export async function fetchAdminOrderDetail(id: number | string): Promise<AdminOrder> {
+  const { data } = await api.get<{ success: boolean; result: AdminOrder }>(
+    `/admin/orders/${id}/`
+  );
+  return data.result;
+}
+
+export type AdminOrderUpdatePayload = {
+  status?: string;
+  status_note?: string;
+  cancellation_reason?: string;
+  carrier?: string;
+  tracking_code?: string;
+  shipped_at?: string | null;
+  shipment_notes?: string;
+  admin_note?: string;
+};
+
+export async function updateAdminOrder(
   orderId: number | string,
-  payload: { status: string; cancellation_reason?: string }
+  payload: AdminOrderUpdatePayload
 ): Promise<AdminOrder> {
-  const { data } = await api.patch<AdminOrder>(
+  const { data } = await api.patch<{ success: boolean; result: AdminOrder }>(
     `/admin/orders/${orderId}/`,
     payload
   );
+  return data.result;
+}
+
+/**
+ * تغییر وضعیت سفارش توسط مدیر (سازگاری)
+ */
+export async function updateOrderStatus(
+  orderId: number | string,
+  payload: { status: string; cancellation_reason?: string; status_note?: string }
+): Promise<AdminOrder> {
+  return updateAdminOrder(orderId, payload);
+}
+
+/**
+ * مشتریان
+ */
+export type AdminCustomer = {
+  id: number;
+  mobile: string;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  email: string;
+  is_active: boolean;
+  is_staff: boolean;
+  is_superuser: boolean;
+  date_joined: string;
+  last_login?: string | null;
+  order_count: number;
+  successful_orders: number;
+  total_spent: number;
+  last_order_at?: string | null;
+  addresses_count: number;
+  addresses?: {
+    id: number;
+    title: string;
+    recipient_name: string;
+    recipient_mobile: string;
+    province: string;
+    city: string;
+    address: string;
+    postal_code: string;
+    is_default: boolean;
+  }[];
+  orders?: AdminOrder[];
+};
+
+export async function fetchAdminCustomers(params?: {
+  q?: string;
+  is_active?: "true" | "false" | "";
+  page?: number;
+  page_size?: number;
+}): Promise<AdminPaginated<AdminCustomer>> {
+  const sp = new URLSearchParams();
+  if (params?.q) sp.set("q", params.q);
+  if (params?.is_active) sp.set("is_active", params.is_active);
+  if (params?.page) sp.set("page", String(params.page));
+  if (params?.page_size) sp.set("page_size", String(params.page_size));
+  const query = sp.toString();
+  const { data } = await api.get<AdminPaginated<AdminCustomer>>(
+    `/admin/customers/${query ? `?${query}` : ""}`
+  );
   return data;
+}
+
+export async function fetchAdminCustomerDetail(id: number | string): Promise<AdminCustomer> {
+  const { data } = await api.get<{ success: boolean; result: AdminCustomer }>(
+    `/admin/customers/${id}/`
+  );
+  return data.result;
+}
+
+export async function updateAdminCustomer(
+  id: number | string,
+  payload: { is_active?: boolean; first_name?: string; last_name?: string; email?: string }
+): Promise<AdminCustomer> {
+  const { data } = await api.patch<{ success: boolean; result: AdminCustomer }>(
+    `/admin/customers/${id}/`,
+    payload
+  );
+  return data.result;
 }
 
 /**
  * محصولات برای مدیریت
  */
+export type AdminProductVariant = {
+  id?: number;
+  color: string;
+  size: string;
+  sku: string;
+  stock: number;
+  reserved_stock?: number;
+  price_modifier?: number;
+  is_active?: boolean;
+  images?: { id: number; image?: string; image_url?: string; is_primary: boolean; alt_text: string; sort_order: number }[];
+};
+
+export type AdminProductPlacement = {
+  section: string;
+  section_label?: string;
+  sort_order: number;
+};
+
 export type AdminProduct = {
   id: number;
   name: string;
   slug: string;
+  description: string;
+  short_description: string;
   category: number;
   category_name: string;
   brand: number;
   brand_name: string;
+  gender: string;
   base_price: number;
   status: string;
   is_featured: boolean;
   is_bestseller: boolean;
   is_new: boolean;
+  discount_percent?: number;
+  active_discount_percent?: number;
+  discount_starts_at?: string | null;
+  discount_ends_at?: string | null;
+  is_discounted?: boolean;
+  final_price?: number;
+  original_price?: number;
+  placements?: AdminProductPlacement[];
   created_at: string;
+  variants?: AdminProductVariant[];
 };
 
 export async function fetchAdminProducts(params?: {
   status?: string;
   page?: number;
+  page_size?: number;
 }): Promise<AdminPaginated<AdminProduct>> {
   const sp = new URLSearchParams();
   if (params?.status) sp.set("status", params.status);
   if (params?.page) sp.set("page", String(params.page));
+  if (params?.page_size) sp.set("page_size", String(params.page_size));
   const { data } = await api.get<AdminPaginated<AdminProduct>>(
     `/admin/products/?${sp.toString()}`
   );
   return data;
+}
+
+export async function fetchAdminProductDetail(id: number | string): Promise<AdminProduct> {
+  const { data } = await api.get<{ success: boolean; result: AdminProduct }>(
+    `/admin/products/${id}/`
+  );
+  return data.result;
+}
+
+export async function createAdminProduct(formData: FormData): Promise<AdminProduct> {
+  const { data } = await api.post<{ success: boolean; result: AdminProduct }>(
+    "/admin/products/",
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } }
+  );
+  return data.result;
+}
+
+export async function updateAdminProduct(
+  id: number | string,
+  formData: FormData
+): Promise<AdminProduct> {
+  const { data } = await api.patch<{ success: boolean; result: AdminProduct }>(
+    `/admin/products/${id}/`,
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } }
+  );
+  return data.result;
+}
+
+export async function deleteAdminProduct(id: number | string): Promise<void> {
+  await api.delete(`/admin/products/${id}/`);
 }
 
 /**
@@ -290,4 +491,127 @@ export type AdminUserList = {
 export async function fetchAdminUsers(): Promise<AdminUserList[]> {
   const { data } = await api.get<AdminPaginated<AdminUserList>>("/admin/users/");
   return data.results;
+}
+export type StoreSettings = {
+  store_name: string;
+  phone: string;
+  email: string;
+  address: string;
+  instagram: string;
+  telegram: string;
+  whatsapp: string;
+  shipping_cost: number;
+  free_shipping_threshold: number;
+  announcement: string;
+};
+
+export async function fetchAdminSettings(): Promise<StoreSettings> {
+  const { data } = await api.get<{ success: boolean; result: StoreSettings }>(
+    "/admin/settings/"
+  );
+  return data.result;
+}
+
+export async function updateAdminSettings(
+  payload: Partial<StoreSettings>
+): Promise<StoreSettings> {
+  const { data } = await api.patch<{ success: boolean; result: StoreSettings }>(
+    "/admin/settings/",
+    payload
+  );
+  return data.result;
+}
+
+/**
+ * بخش‌های محصولات صفحه اصلی
+ */
+export type AdminHomeSection = {
+  id: number;
+  key: string;
+  title: string;
+  subtitle: string;
+  is_active: boolean;
+  display_limit: number;
+  sort_order: number;
+  show_view_all: boolean;
+  is_manual: boolean;
+  product_count?: number;
+  updated_at?: string | null;
+};
+
+export type AdminHomeSectionProduct = {
+  id: number;
+  name: string;
+  slug: string;
+  status: string;
+  base_price: number;
+  final_price?: number;
+  original_price?: number;
+  discount_percent?: number;
+  is_discounted?: boolean;
+  in_stock?: boolean;
+  available_stock?: number;
+  favorite_count?: number;
+  sales_count?: number;
+  placement_sort_order: number;
+  placements?: AdminProductPlacement[];
+};
+
+export async function fetchAdminHomeSections(): Promise<AdminHomeSection[]> {
+  const { data } = await api.get<{ success: boolean; sections: AdminHomeSection[] }>(
+    "/admin/homepage/sections/"
+  );
+  return data.sections;
+}
+
+export async function fetchAdminHomeSection(
+  key: string
+): Promise<{ section: AdminHomeSection; products: AdminHomeSectionProduct[] }> {
+  const { data } = await api.get<{
+    success: boolean;
+    section: AdminHomeSection;
+    products: AdminHomeSectionProduct[];
+  }>(`/admin/homepage/sections/${encodeURIComponent(key)}/`);
+  return { section: data.section, products: data.products };
+}
+
+export async function updateAdminHomeSection(
+  key: string,
+  payload: Partial<Pick<AdminHomeSection, "title" | "subtitle" | "is_active" | "display_limit" | "sort_order" | "show_view_all">>
+): Promise<{ section: AdminHomeSection; products: AdminHomeSectionProduct[] }> {
+  const { data } = await api.patch<{
+    success: boolean;
+    section: AdminHomeSection;
+    products: AdminHomeSectionProduct[];
+  }>(`/admin/homepage/sections/${encodeURIComponent(key)}/`, payload);
+  return { section: data.section, products: data.products };
+}
+
+export async function addAdminHomeSectionProduct(
+  key: string,
+  productId: number,
+  sortOrder = 0
+): Promise<void> {
+  await api.post(`/admin/homepage/sections/${encodeURIComponent(key)}/products/`, {
+    product_id: productId,
+    sort_order: sortOrder,
+  });
+}
+
+export async function reorderAdminHomeSectionProducts(
+  key: string,
+  items: { product_id: number; sort_order: number }[]
+): Promise<void> {
+  await api.patch(`/admin/homepage/sections/${encodeURIComponent(key)}/products/`, {
+    items,
+  });
+}
+
+export async function removeAdminHomeSectionProduct(
+  key: string,
+  productId: number
+): Promise<void> {
+  await api.delete(
+    `/admin/homepage/sections/${encodeURIComponent(key)}/products/${productId}/`
+  );
 }

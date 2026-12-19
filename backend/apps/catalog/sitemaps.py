@@ -1,9 +1,6 @@
-"""
-Sitemap برای سئو محصولات و دسته‌بندی‌های FARVIN.
-"""
+"""Sitemap برای سئو محصولات و دسته‌بندی‌های FARVIN."""
 
 from django.contrib.sitemaps import Sitemap
-from django.urls import reverse
 from .models import Product, Category
 
 
@@ -12,13 +9,17 @@ class ProductSitemap(Sitemap):
     priority = 0.9
 
     def items(self):
-        return Product.objects.filter(status="published")
+        return Product.objects.filter(
+            status="published",
+            category__is_active=True,
+            brand__is_active=True,
+        )
 
     def lastmod(self, obj):
-        return obj.updated_at
+        return obj.updated_at or obj.created_at
 
     def location(self, obj):
-        return reverse("product-detail", kwargs={"slug": obj.slug})
+        return f"/products/{obj.slug}/"
 
 
 class CategorySitemap(Sitemap):
@@ -29,7 +30,7 @@ class CategorySitemap(Sitemap):
         return Category.objects.filter(is_active=True)
 
     def lastmod(self, obj):
-        return obj.updated_at
+        return obj.created_at
 
     def location(self, obj):
-        return reverse("category-detail", kwargs={"slug": obj.slug})
+        return f"/categories/{obj.slug}/"
